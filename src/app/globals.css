@@ -195,7 +195,7 @@ a.row:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--ink)
 .preview-foot { padding: 12px 18px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-top: 1px dashed rgba(11,11,11,0.3); }
 .preview-foot .btn { margin-left: auto; }
 .preview-foot .kind { font-size: 11px; }
-@media (min-width: 900px) { .explorer { grid-template-columns: 420px 1fr; } .explorer .tree { max-height: 78vh; } }
+@media (min-width: 900px) { .explorer { grid-template-columns: 340px 1fr; } .explorer .tree { max-height: 78vh; } }
 
 /* --- reminders --- */
 .rem-panel { display: flex; flex-direction: column; gap: 14px; margin-top: 28px; }
@@ -271,19 +271,3 @@ footer { font-size: 11px; font-weight: 500; }
   .sidenav a:not(.on) span { display: none; }
   .sidenav a { padding: 10px 14px; }
 }
-
-/* --- Files list: one soft rounded card, plain rows with hairline dividers --- */
-.explorer .tree, .explorer .preview-pane { border: 1px solid rgba(11, 11, 11, 0.09); border-radius: 18px; box-shadow: none; background: #fdfdfb; overflow: hidden; }
-.explorer .tree { padding: 0; overflow-y: auto; }
-.explorer .tree-kids { margin: 0; padding: 0; border: none; }
-.explorer .tree-folder > summary, .explorer .tree-doc { display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 14px 20px 14px calc(20px + var(--d, 0) * 24px); border-bottom: 1px solid rgba(11, 11, 11, 0.07); font-size: 15px; font-weight: 400; background: none; }
-.explorer .tree-folder > summary { font-weight: 500; }
-.explorer .tree-folder > summary::before { color: var(--muted); }
-.explorer .tree-folder > summary:hover { background: #f6f5ef; }
-.explorer .tree-doc:hover { background: #f6f5ef; box-shadow: inset 3px 0 0 var(--blue); }
-.explorer .tree-doc.active { background: #f1efe6; box-shadow: inset 3px 0 0 var(--blue); }
-.explorer .tree-doc { width: 100%; font-family: var(--font-sans); border-radius: 0; }
-.explorer .tree-docname { font-size: 15px; }
-.explorer .tree-count { border: none; padding: 0; font-size: 13px; color: var(--muted); }
-.explorer .tree > :last-child, .explorer .tree > :last-child > summary:last-child { border-bottom: none; }
-.explorer .preview-head, .explorer .preview-foot { border-color: rgba(11, 11, 11, 0.07); border-style: solid; }
