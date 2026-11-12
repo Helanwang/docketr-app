@@ -1,0 +1,81 @@
+// Automatic names and folders.
+// Every document gets: a clean file name, and a place in the tree: area > thing > year.
+// New uploads get this from the same Claude call that reads them.
+// Older documents get it from a cheap text-only call (organizeFromSummary).
+
+import Anthropic from "@anthropic-ai/sdk";
+import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { z } from "zod";
+
+// Top level of the tree. Fixed on purpose, so everyone's tree looks familiar.
+export const AREAS = [
+  "Home",
+  "Car",
+  "Health",
+  "Money & taxes",
+  "Purchases & warranties",
+  "ID & immigration",
+  "Work & school",
+  "Other",
+] as const;
+
+export const OrganizeFields = z.object({
+  display_name: z
+    .string()
+    .describe(
+      "A clean file name without extension, formatted '<YYYY-MM> <Issuer or place> <what it is>', e.g. '2025-08 Nevada DMV Interim License' or '2026-01 Bayview Apartment Lease'. Use the document's own date. Omit the month if only the year is known; omit the date entirely if undated. Max 60 characters, no slashes.",
+    ),
+  area: z.enum(AREAS).describe("The life area this document belongs to."),
+  topic: z
+    .string()
+    .describe(
+      "The specific thing this belongs to, as a short folder name, e.g. 'Apartment at 2420 Durant', 'Honda Civic', 'Dental', 'Nevada driver license', 'Federal taxes'. If an existing folder in the list fits, reuse its exact name so related papers end up together.",
+    ),
+  year: z
+    .string()
+    .describe("The year on the document as four digits, e.g. '2025'. Use 'Undated' if there is no date."),
+});
+export type Organized = z.infer<typeof OrganizeFields>;
+
+export const ORGANIZE_RULES = `Each document also gets a clean file name and a folder: area > topic > year. Reuse an existing folder name exactly when the document fits it (same apartment, same car), so related papers stay together. Create a new topic only when nothing fits.`;
+
+export function toFolderPath(o: Organized): string[] {
+  return [o.area, o.topic.trim() || "General", o.year.trim() || "Undated"];
+}
+
+// "Home / Apartment at 2420 Durant" lines, so Claude can reuse existing topics.
+export function topicsHint(paths: (string[] | null)[]): string {
+  const seen = new Set<string>();
+  for (const p of paths) if (p && p.length >= 2) seen.add(`${p[0]} / ${p[1]}`);
+  return seen.size ? `Existing folders (reuse the exact name when one fits):\n${[...seen].join("\n")}` : "No folders exist yet.";
+}
+
+type Summary = { title: string; document_type: string; summary: string; details: unknown };
+
+// For documents uploaded before this feature: work from what we saved, no file re-read.
+export async function organizeFromSummary(doc: Summary, existing: string): Promise<Organized> {
+  const client = new Anthropic();
+  const response = await client.beta.messages.parse({
+    model: "claude-opus-5-5",
+    max_tokens: 2000,
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    output_config: { effort: "low", format: betaZodOutputFormat(OrganizeFields) },
+    system: `You file personal documents. ${ORGANIZE_RULES}\n\n${existing}`,
+    messages: [
+      {
+        role: "user",
+        content: `Title: ${doc.title}\nType: ${doc.document_type}\nSummary: ${doc.summary}\nDetails: ${JSON.stringify(doc.details).slice(0, 4000)}`,
+      },
+    ],
+  });
+  if (!response.parsed_output) throw new Error("Couldn't organize this document.");
+  return response.parsed_output;
+}
+
+// Make a safe file name for downloads: "<display name>.<ext>"
+export function downloadName(displayName: string | null, fallback: string, mime: string): string {
+  const ext = mime === "application/pdf" ? "pdf" : mime.split("/")[1]?.replace("jpeg", "jpg") || "file";
+  const base = (displayName || fallback).replace(/[\\/:*?"<>|]+/g, "-").trim().slice(0, 80) || "document";
+  return `${base}.${ext}`;
+}

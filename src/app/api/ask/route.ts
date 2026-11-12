@@ -1,0 +1,115 @@
+// POST /api/ask  { question }
+// Answers a question from the signed-in user's own documents only.
+// Claude's "citations" feature returns the exact passage each part of the answer came from.
+
+import Anthropic from "@anthropic-ai/sdk";
+import { NextResponse } from "next/server";
+import { createClient, supabaseConfigured } from "@/lib/supabase/server";
+
+export const runtime = "nodejs";
+export const maxDuration = 120;
+
+const MAX_DOCS = 40; // newest first; plenty for testing
+
+// Cut a document into short chunks (one per line, long lines split at ~240 characters)
+// so that each citation is a tight quote, not a whole paragraph.
+function toChunks(text: string): string[] {
+  const chunks: string[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    let rest = line.trim();
+    while (rest.length > 240) {
+      let cut = rest.lastIndexOf(" ", 240);
+      if (cut < 120) cut = 240;
+      chunks.push(rest.slice(0, cut).trim());
+      rest = rest.slice(cut).trim();
+    }
+    if (rest) chunks.push(rest);
+  }
+  return chunks.length ? chunks : [text];
+}
+
+type DetailRow = { kind: string; label: string; value: string; source_line: string };
+
+function fail(message: string, status: number) {
+  return NextResponse.json({ error: message }, { status });
+}
+
+export async function POST(request: Request) {
+  if (!process.env.ANTHROPIC_API_KEY) return fail("No Claude API key. See README.md.", 500);
+  if (!supabaseConfigured) return fail("Supabase isn't connected yet. See README.md.", 500);
+
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return fail("Please sign in first.", 401);
+
+  const body = await request.json().catch(() => null);
+  const question = typeof body?.question === "string" ? body.question.trim() : "";
+  if (!question) return fail("Type a question first.", 400);
+  if (question.length > 1000) return fail("Keep the question under 1,000 characters.", 400);
+
+  // RLS guarantees this only returns the signed-in user's own documents.
+  const { data: docs, error } = await supabase
+    .from("documents")
+    .select("id, title, summary, details, full_text, created_at")
+    .order("created_at", { ascending: false })
+    .limit(MAX_DOCS);
+  if (error) return fail("Couldn't load your documents.", 500);
+  if (!docs || docs.length === 0) return fail("You haven't saved any documents yet. Upload one first.", 400);
+
+  // One text document per saved paper. Older uploads have no full text,
+  // so for those we fall back to the lines we extracted earlier.
+  const blocks: Anthropic.Beta.BetaContentBlockParam[] = docs.map((d) => {
+    const fallback = [
+      d.title,
+      d.summary,
+      ...(d.details as DetailRow[]).map((x) => x.source_line),
+    ].join("\n");
+    return {
+      type: "document",
+      source: { type: "content", content: toChunks(d.full_text || fallback).map((t) => ({ type: "text" as const, text: t })) },
+      title: d.title,
+      citations: { enabled: true },
+    };
+  });
+  blocks.push({ type: "text", text: question });
+
+  const client = new Anthropic();
+  try {
+    const response = await client.beta.messages.create({
+      model: "claude-opus-5-5",
+      max_tokens: 4000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: "medium" },
+      system: `You answer questions about one person's saved personal documents (leases, bills, receipts, letters, warranties). Answer only from the documents provided. Keep answers very short: lead with the answer in one or two sentences, with no preamble, no restating the question, and no extra background. Only add a third sentence if the person must act on something time-sensitive. Use plain words, and write a short bullet list only when the question asks for several items. If the documents don't contain the answer, say so clearly and don't guess. When a date is relative (like "within 30 days"), say what it is relative to. Today's date is ${new Date().toISOString().slice(0, 10)}.`,
+      messages: [{ role: "user", content: blocks }],
+    });
+
+    if (response.stop_reason === "refusal") return fail("Claude declined to answer that.", 400);
+
+    // Turn Claude's answer into pieces of text, each with the passages it came from.
+    const parts = response.content.flatMap((block) => {
+      if (block.type !== "text") return [];
+      const sources = (block.citations ?? []).flatMap((c) => {
+        if (c.type !== "char_location" && c.type !== "content_block_location") return [];
+        const doc = docs[c.document_index];
+        return doc ? [{ doc_id: doc.id, title: doc.title, quote: c.cited_text }] : [];
+      });
+      return [{ text: block.text, sources }];
+    });
+
+    // Save to History. If this fails (e.g. the history table isn't set up yet), still show the answer.
+    const { error: saveError } = await supabase.from("questions").insert({ question, answer: parts });
+    if (saveError) console.error("History save failed:", saveError.message);
+
+    return NextResponse.json({ parts });
+  } catch (e) {
+    if (e instanceof Anthropic.RateLimitError) return fail("Too many requests. Wait a minute and try again.", 429);
+    if (e instanceof Anthropic.AuthenticationError) return fail("The Claude API key was rejected. Check .env.local.", 500);
+    if (e instanceof Anthropic.APIError) {
+      console.error(`Claude API error ${e.status}`);
+      return fail("Claude had a problem. Try again in a moment.", 502);
+    }
+    return fail("Something went wrong.", 500);
+  }
+}

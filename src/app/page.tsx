@@ -1,95 +1,81 @@
-import Image from "next/image";
-import styles from "./page.module.css";
+// Documents tab: upload a new document and see your saved ones as a simple list.
+// (The folder tree lives in the Files tab.)
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { createClient, supabaseConfigured } from "@/lib/supabase/server";
+import { Header } from "./detail";
+import { Uploader } from "./uploader";
+import { Footer } from "./footer";
 
-export default function Home() {
-  return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <Image
-          className={styles.logo}
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol>
-          <li>
-            Get started by editing <code>src/app/page.tsx</code>.
-          </li>
-          <li>Save and see your changes instantly.</li>
-        </ol>
+export const dynamic = "force-dynamic";
 
-        <div className={styles.ctas}>
-          <a
-            className={styles.primary}
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-            className={styles.secondary}
-          >
-            Read our docs
-          </a>
+export default async function Home() {
+  if (!supabaseConfigured) {
+    return (
+      <main className="wrap">
+        <Header />
+        <div className="box">
+          <span className="box-label">SETUP</span>
+          Supabase isn&apos;t connected yet. Follow the Supabase steps in README.md, add the two keys to
+          .env.local, then restart the app.
         </div>
       </main>
-      <footer className={styles.footer}>
-        <a
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
-    </div>
+    );
+  }
+
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) redirect("/login");
+
+  // The database lock (RLS) means this can only ever return this user's own rows.
+  // Try with the clean-name column; fall back if the folders update hasn't been run yet.
+  const first = await supabase
+    .from("documents")
+    .select("id, title, display_name, document_type, summary, details, created_at")
+    .order("created_at", { ascending: false });
+  let docs = first.data as
+    | { id: string; title: string; display_name: string | null; document_type: string; summary: string; details: { kind: string }[]; created_at: string }[]
+    | null;
+  if (first.error) {
+    const old = await supabase
+      .from("documents")
+      .select("id, title, document_type, summary, details, created_at")
+      .order("created_at", { ascending: false });
+    docs = (old.data ?? []).map((d) => ({ ...d, display_name: null, details: d.details as { kind: string }[] }));
+  }
+  const list = docs ?? [];
+
+  return (
+    <main className="wrap">
+      <Header email={auth.user.email} />
+      <p className="sub">
+        Upload a photo or PDF of a lease, bill, receipt or letter. Docketr names it, files it, and pulls
+        out the dates, amounts, names and deadlines, with the exact line each one came from.
+      </p>
+
+      <Uploader />
+
+      <section className="results">
+        <span className="box-label">YOUR DOCUMENTS ({list.length})</span>
+        {list.length === 0 && <p className="muted">Nothing saved yet. Upload your first paper above.</p>}
+        {list.map((d) => {
+          const deadlines = d.details.filter((x) => x.kind === "deadline").length;
+          return (
+            <Link key={d.id} href={`/documents/${d.id}`} className="box row">
+              <span className="box-label">
+                {d.document_type.toUpperCase()} · {new Date(d.created_at).toLocaleDateString()}
+              </span>
+              <strong>{d.display_name || d.title}</strong>
+              <span className="muted">
+                {d.summary}
+                {deadlines > 0 && ` · ${deadlines} deadline${deadlines > 1 ? "s" : ""}`}
+              </span>
+            </Link>
+          );
+        })}
+      </section>
+
+      <Footer />
+    </main>
   );
 }
