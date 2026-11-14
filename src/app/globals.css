@@ -49,6 +49,17 @@ h1 em { font-style: italic; }
 }
 .drop:hover { transform: translate(-2px, -2px); box-shadow: 4px 4px 0 var(--ink); border-style: solid; }
 .drop.busy { cursor: progress; opacity: 0.7; }
+.drop.dragging { border-style: solid; border-color: var(--blue); box-shadow: 4px 4px 0 var(--blue); transform: translate(-2px, -2px); }
+
+.upload-list { margin-top: 20px; display: flex; flex-direction: column; gap: 8px; }
+.upload-list .box-label { margin-bottom: 4px; }
+.upload-item { display: flex; gap: 12px; align-items: baseline; font-size: 14px; }
+.upload-status { flex: 0 0 72px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: var(--muted); }
+.upload-item.reading .upload-status { color: var(--blue); }
+.upload-item.done .upload-status { color: var(--ink); }
+.upload-item.failed .upload-status, .upload-error { color: #b3261e; }
+.upload-name { overflow-wrap: anywhere; }
+.upload-name a { text-decoration: underline; }
 .drop input { display: none; }
 .drop-label { font-size: 11px; color: var(--muted); }
 .drop-main { font-size: 18px; font-weight: 600; }
