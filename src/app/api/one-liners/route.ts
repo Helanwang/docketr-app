@@ -29,10 +29,11 @@ export async function POST() {
 
   const client = new Anthropic();
   let updated = 0;
+  const problems: string[] = [];
   for (const d of docs ?? []) {
     const res = await client.messages.create({
       model: "claude-haiku-5-5",
-      max_tokens: 60,
+      max_tokens: 1024, // room to think first; the reply itself is one short line
       messages: [
         {
           role: "user",
@@ -41,13 +42,15 @@ export async function POST() {
       ],
     });
     const text = res.content.find((b) => b.type === "text")?.text.trim().replace(/^["']|["'.]$/g, "");
-    if (!text) continue;
-    const { data: saved } = await supabase
+    if (!text) { problems.push(`empty reply (${res.stop_reason})`); continue; }
+    const { data: saved, error: saveError } = await supabase
       .from("documents")
       .update({ one_liner: text.slice(0, 90) })
       .eq("id", d.id)
       .select("id");
+    if (saveError) problems.push(`save failed: ${saveError.message}`);
+    else if (!saved?.length) problems.push("save changed no rows");
     if (saved?.length) updated++; // count only rows the database actually changed
   }
-  return NextResponse.json({ found: docs?.length ?? 0, updated });
+  return NextResponse.json({ found: docs?.length ?? 0, updated, problems });
 }
