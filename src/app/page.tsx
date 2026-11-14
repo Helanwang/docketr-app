@@ -64,11 +64,11 @@ export default async function Home() {
             <Link key={d.id} href={`/documents/${d.id}`} className="box row">
               <span className="box-label">
                 {d.document_type.toUpperCase()} · {new Date(d.created_at).toLocaleDateString()}
+                {deadlines > 0 && ` · ${deadlines} DEADLINE${deadlines > 1 ? "S" : ""}`}
               </span>
               <strong>{d.display_name || d.title}</strong>
-              <span className="muted">
+              <span className="muted one-line" title={d.summary}>
                 {d.summary}
-                {deadlines > 0 && ` · ${deadlines} deadline${deadlines > 1 ? "s" : ""}`}
               </span>
             </Link>
           );
