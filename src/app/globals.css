@@ -105,6 +105,22 @@ button.link, a.link { background: none; border: none; padding: 0; font: inherit;
 .danger { align-self: flex-start; background: var(--card); color: #b3261e; border-color: #b3261e; box-shadow: none; }
 .err { color: #b3261e; }
 a.row { display: flex; flex-direction: column; gap: 4px; color: inherit; text-decoration: none; transition: transform 80ms steps(2); }
+.plans { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 32px; }
+@media (max-width: 640px) { .plans { grid-template-columns: 1fr; } }
+.plan { display: flex; flex-direction: column; gap: 14px; }
+.plan.plus { box-shadow: 6px 6px 0 var(--blue); }
+.plan-price { font-family: var(--font-serif, serif); font-size: 44px; line-height: 1; }
+.plan-price span { font-family: var(--font-sans); font-size: 14px; color: var(--muted); margin-left: 4px; }
+.plan-yearly { font-size: 13px; margin-top: -6px; }
+.plan-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.plan-list li { display: flex; gap: 10px; align-items: baseline; }
+.plan-list li::before { content: ""; flex: 0 0 7px; height: 7px; background: var(--ink); transform: translateY(-2px); }
+.plan.plus .plan-list li::before { background: var(--blue); }
+.plan-meter { height: 8px; border: 1.5px solid var(--line); }
+.plan-meter div { height: 100%; background: var(--ink); }
+.plan-used { font-size: 13px; }
+.plan-btn { text-align: center; box-shadow: 3px 3px 0 var(--blue); }
+.plan-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 a.row .one-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 a.row:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--ink); }
 .results > .box-label { margin-bottom: 0; }

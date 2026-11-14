@@ -10,6 +10,7 @@ const icons = {
   ask: <path d="M4 5h16v11H9l-5 4z" />,
   reminders: <><path d="M6 17v-6a6 6 0 0112 0v6l2 2H4z" /><path d="M10 21h4" /></>,
   history: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+  plan: <><rect x="3" y="6" width="18" height="12" /><path d="M3 10h18" /><path d="M7 15h4" /></>,
 };
 
 const TABS = [
@@ -18,6 +19,7 @@ const TABS = [
   { href: "/ask", label: "Ask", icon: icons.ask, match: (p: string) => p.startsWith("/ask") },
   { href: "/reminders", label: "Reminders", icon: icons.reminders, match: (p: string) => p.startsWith("/reminders") },
   { href: "/history", label: "History", icon: icons.history, match: (p: string) => p.startsWith("/history") },
+  { href: "/plan", label: "Plan", icon: icons.plan, match: (p: string) => p.startsWith("/plan") },
 ];
 
 export function Nav() {

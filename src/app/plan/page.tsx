@@ -1,0 +1,86 @@
+// The Plan tab: Free vs Docketr Plus ($7/month).
+// No payments yet: the Plus button says "Coming soon". Real checkout (Stripe) comes later,
+// after Berkeley International Office confirms Helan can take money.
+// The 10-document limit is shown here but not enforced yet.
+import { redirect } from "next/navigation";
+import { createClient, supabaseConfigured } from "@/lib/supabase/server";
+import { Header } from "../detail";
+import { Footer } from "../footer";
+
+export const dynamic = "force-dynamic";
+
+const PLUS_PRICE = 7; // dollars per month
+const PLUS_YEARLY = 70; // dollars per year (about 2 months free)
+const FREE_LIMIT = 10; // documents
+
+const FREE = [
+  `Up to ${FREE_LIMIT} documents`,
+  "Auto-named and filed into folders",
+  "Ask questions, answered with the source line",
+  "Upload several files at once",
+];
+
+const PLUS = [
+  "Unlimited documents",
+  "Everything in Free",
+  "Email reminders 7 days and 1 day before each deadline",
+  "Cancel anytime",
+];
+
+export default async function PlanPage() {
+  if (!supabaseConfigured) redirect("/");
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) redirect("/login");
+
+  const { count } = await supabase.from("documents").select("id", { count: "exact", head: true });
+  const used = count ?? 0;
+
+  return (
+    <main className="wrap">
+      <Header email={auth.user.email} />
+      <p className="sub">Start free. Upgrade when your papers outgrow it.</p>
+
+      <div className="plans">
+        <section className="box plan">
+          <span className="box-label">FREE · YOUR PLAN</span>
+          <div className="plan-price">
+            $0<span>/month</span>
+          </div>
+          <ul className="plan-list">
+            {FREE.map((f) => (
+              <li key={f}>{f}</li>
+            ))}
+          </ul>
+          <div className="plan-meter" aria-label={`${used} of ${FREE_LIMIT} documents used`}>
+            <div style={{ width: `${Math.min(100, (used / FREE_LIMIT) * 100)}%` }} />
+          </div>
+          <span className="muted plan-used">
+            {used} of {FREE_LIMIT} documents used
+          </span>
+        </section>
+
+        <section className="box plan plus">
+          <span className="box-label">DOCKETR PLUS</span>
+          <div className="plan-price">
+            ${PLUS_PRICE}
+            <span>/month</span>
+          </div>
+          <span className="muted plan-yearly">
+            or ${PLUS_YEARLY}/year, about 2 months free
+          </span>
+          <ul className="plan-list">
+            {PLUS.map((f) => (
+              <li key={f}>{f}</li>
+            ))}
+          </ul>
+          <button className="btn plan-btn" disabled>
+            Coming soon
+          </button>
+        </section>
+      </div>
+
+      <Footer />
+    </main>
+  );
+}
