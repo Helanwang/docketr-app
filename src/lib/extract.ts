@@ -16,6 +16,11 @@ export const DocumentDetailsSchema = z.object({
     .string()
     .describe("e.g. lease, receipt, bill, warranty, medical, insurance, letter, other"),
   summary: z.string().describe("One or two plain sentences on what this document is"),
+  one_liner: z
+    .string()
+    .describe(
+      "One short line under 60 characters for a list view: what it is plus the key point, no names of the owner, no full sentence, no ending period. e.g. 'Wage and income record for 2024 taxes', 'Rent $2,400/mo, lease ends Jul 31'",
+    ),
   ...OrganizeFields.shape,
   full_text: z
     .string()

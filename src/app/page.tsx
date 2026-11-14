@@ -29,13 +29,28 @@ export default async function Home() {
 
   // The database lock (RLS) means this can only ever return this user's own rows.
   // Try with the clean-name column; fall back if the folders update hasn't been run yet.
-  const first = await supabase
+  type Doc = {
+    id: string;
+    title: string;
+    display_name: string | null;
+    one_liner?: string | null;
+    document_type: string;
+    summary: string;
+    details: { kind: string }[];
+    created_at: string;
+  };
+  // Newest columns first; each fallback skips a column whose update hasn't been run yet.
+  let first: { data: unknown[] | null; error: unknown } = await supabase
     .from("documents")
-    .select("id, title, display_name, document_type, summary, details, created_at")
+    .select("id, title, display_name, one_liner, document_type, summary, details, created_at")
     .order("created_at", { ascending: false });
-  let docs = first.data as
-    | { id: string; title: string; display_name: string | null; document_type: string; summary: string; details: { kind: string }[]; created_at: string }[]
-    | null;
+  if (first.error) {
+    first = await supabase
+      .from("documents")
+      .select("id, title, display_name, document_type, summary, details, created_at")
+      .order("created_at", { ascending: false });
+  }
+  let docs = first.data as Doc[] | null;
   if (first.error) {
     const old = await supabase
       .from("documents")
@@ -68,7 +83,7 @@ export default async function Home() {
               </span>
               <strong>{d.display_name || d.title}</strong>
               <span className="muted one-line" title={d.summary}>
-                {d.summary}
+                {d.one_liner || d.summary}
               </span>
             </Link>
           );

@@ -54,22 +54,27 @@ export async function POST(request: Request) {
       return fail("Claude read it, but saving the file failed. Check the Supabase setup in README.md.", 500);
     }
 
-    const { data: row, error: insertError } = await supabase
+    const fields = {
+      file_path: filePath,
+      file_name: file.name,
+      mime_type: file.type,
+      title: details.title,
+      document_type: details.document_type,
+      summary: details.summary,
+      full_text: details.full_text,
+      display_name: details.display_name,
+      folder_path: toFolderPath(details),
+      details: details.details,
+    };
+    let { data: row, error: insertError } = await supabase
       .from("documents")
-      .insert({
-        file_path: filePath,
-        file_name: file.name,
-        mime_type: file.type,
-        title: details.title,
-        document_type: details.document_type,
-        summary: details.summary,
-        full_text: details.full_text,
-        display_name: details.display_name,
-        folder_path: toFolderPath(details),
-        details: details.details,
-      })
+      .insert({ ...fields, one_liner: details.one_liner })
       .select("id")
       .single();
+    // If update-9 (the one_liner column) hasn't been run yet, save without it.
+    if (insertError?.message.includes("one_liner")) {
+      ({ data: row, error: insertError } = await supabase.from("documents").insert(fields).select("id").single());
+    }
     if (insertError || !row) {
       console.error("Save failed:", insertError?.message);
       await supabase.storage.from("documents").remove([filePath]);
