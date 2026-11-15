@@ -1,15 +1,15 @@
-// The Plan tab: Free vs Docketr Plus ($7/month).
-// No payments yet: the Plus button says "Coming soon". Real checkout (Stripe) comes later,
-// after Berkeley International Office confirms Helan can take money.
+// The Plan tab: Free vs Docketr Plus ($7/month or $50/year).
+// "Upgrade" opens Stripe Checkout; "Manage or cancel" opens Stripe's billing portal.
+// Which plan someone is on comes from Stripe (src/lib/plan.ts).
 // The free limit is enforced in /api/extract. Accounts in UNLIMITED_EMAILS skip it.
 import { redirect } from "next/navigation";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
 import { Header } from "../detail";
 import { Footer } from "../footer";
-import { FREE_LIMIT, PLUS_PRICE, PLUS_YEARLY, isUnlimited } from "@/lib/plan";
+import { FREE_LIMIT, PLUS_PRICE, PLUS_YEARLY, getPlan, stripeReady, stripeTestMode, type Billing } from "@/lib/plan";
+import { PlanButton } from "./plan-button";
 
 export const dynamic = "force-dynamic";
-
 
 const FREE = [
   `Up to ${FREE_LIMIT} documents`,
@@ -25,24 +25,64 @@ const PLUS = [
   "Cancel anytime",
 ];
 
-export default async function PlanPage() {
+export default async function PlanPage({ searchParams }: { searchParams: Promise<{ upgraded?: string }> }) {
   if (!supabaseConfigured) redirect("/");
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) redirect("/login");
 
+  const { upgraded } = await searchParams;
   const { count } = await supabase.from("documents").select("id", { count: "exact", head: true });
   const used = count ?? 0;
-  const unlimited = isUnlimited(auth.user.email);
+  const plan = await getPlan(auth.user);
+  const payReady = stripeReady();
+
+  // The button at the bottom of each Plus box.
+  function plusFooter(billing: Billing) {
+    if (plan.kind === "plus") {
+      return plan.billing === billing ? (
+        <>
+          <span className="muted plan-used">
+            {plan.cancelling ? `Ends ${plan.renews ?? "at period end"}` : plan.renews ? `Renews ${plan.renews}` : "Active"}
+          </span>
+          <PlanButton action="portal" label="Manage or cancel" />
+        </>
+      ) : (
+        <PlanButton action="portal" label={`Switch to ${billing}`} />
+      );
+    }
+    if (!payReady) {
+      return (
+        <button className="btn plan-btn" disabled>
+          Coming soon
+        </button>
+      );
+    }
+    return <PlanButton action="checkout" billing={billing} label={`Upgrade ${billing}`} />;
+  }
+
+  const yours = (b: Billing) => plan.kind === "plus" && plan.billing === b;
 
   return (
     <main className="wrap">
       <Header email={auth.user.email} />
       <p className="sub">Start free. Upgrade when your papers outgrow it.</p>
 
+      {upgraded && plan.kind === "plus" && (
+        <div className="box plan-note">Welcome to Docketr Plus. You now have unlimited documents.</div>
+      )}
+      {upgraded && plan.kind !== "plus" && (
+        <div className="box plan-note">Payment received. It can take a few seconds to show here, so refresh in a moment.</div>
+      )}
+      {payReady && stripeTestMode() && (
+        <p className="muted plan-test">
+          Test mode: no real money. Pay with card 4242 4242 4242 4242, any future date, any 3-digit code.
+        </p>
+      )}
+
       <div className="plans">
         <section className="box plan">
-          <span className="box-label">FREE{unlimited ? "" : " · YOUR PLAN"}</span>
+          <span className="box-label">FREE{plan.kind === "free" ? " · YOUR PLAN" : ""}</span>
           <div className="plan-price">
             $0<span>/month</span>
           </div>
@@ -51,11 +91,10 @@ export default async function PlanPage() {
               <li key={f}>{f}</li>
             ))}
           </ul>
-          {unlimited ? (
-            <span className="muted plan-used">
-              Your account: unlimited (owner) · {used} documents
-            </span>
-          ) : (
+          {plan.kind === "owner" && (
+            <span className="muted plan-used">Your account: unlimited (owner) · {used} documents</span>
+          )}
+          {plan.kind === "free" && (
             <>
               <div className="plan-meter" aria-label={`${used} of ${FREE_LIMIT} documents used`}>
                 <div style={{ width: `${Math.min(100, (used / FREE_LIMIT) * 100)}%` }} />
@@ -70,7 +109,7 @@ export default async function PlanPage() {
         </section>
 
         <section className="box plan">
-          <span className="box-label">PLUS · MONTHLY</span>
+          <span className="box-label">PLUS · MONTHLY{yours("monthly") ? " · YOUR PLAN" : ""}</span>
           <div className="plan-price">
             ${PLUS_PRICE}
             <span>/month</span>
@@ -81,13 +120,11 @@ export default async function PlanPage() {
               <li key={f}>{f}</li>
             ))}
           </ul>
-          <button className="btn plan-btn" disabled>
-            Coming soon
-          </button>
+          {plusFooter("monthly")}
         </section>
 
         <section className="box plan plus">
-          <span className="box-label">PLUS · YEARLY · BEST VALUE</span>
+          <span className="box-label">PLUS · YEARLY{yours("yearly") ? " · YOUR PLAN" : " · BEST VALUE"}</span>
           <div className="plan-price">
             ${PLUS_YEARLY}
             <span>/year</span>
@@ -100,9 +137,7 @@ export default async function PlanPage() {
               <li key={f}>{f}</li>
             ))}
           </ul>
-          <button className="btn plan-btn" disabled>
-            Coming soon
-          </button>
+          {plusFooter("yearly")}
         </section>
       </div>
 

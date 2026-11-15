@@ -7,7 +7,7 @@ import { NextResponse } from "next/server";
 import { extractDetails, SUPPORTED_TYPES, type SupportedType } from "@/lib/extract";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
 import { toFolderPath, topicsHint } from "@/lib/organize";
-import { FREE_LIMIT, isUnlimited } from "@/lib/plan";
+import { FREE_LIMIT, getPlan } from "@/lib/plan";
 
 export const runtime = "nodejs";
 export const maxDuration = 120; // reading a long PDF can take a minute
@@ -37,11 +37,12 @@ export async function POST(request: Request) {
   if (file.size > MAX_BYTES) return fail("That file is over 20 MB. Try a smaller photo or PDF.", 400);
 
   // Free plan limit, checked before Claude reads anything (so no API cost for blocked uploads).
-  if (!isUnlimited(auth.user.email)) {
+  const limited = (await getPlan(auth.user)).kind === "free"; // Plus and owner accounts are unlimited
+  if (limited) {
     const { count } = await supabase.from("documents").select("id", { count: "exact", head: true });
     if ((count ?? 0) >= FREE_LIMIT) {
       return fail(
-        `The free plan keeps up to ${FREE_LIMIT} documents. Docketr Plus (unlimited) is coming soon.`,
+        `The free plan keeps up to ${FREE_LIMIT} documents. Upgrade to Docketr Plus on the Plan page for unlimited.`,
         403,
       );
     }
@@ -94,13 +95,13 @@ export async function POST(request: Request) {
     }
     // Second check: several files read at once can all pass the first check together.
     // If this save pushed a free account over the limit, undo it.
-    if (!isUnlimited(auth.user.email)) {
+    if (limited) {
       const { count } = await supabase.from("documents").select("id", { count: "exact", head: true });
       if ((count ?? 0) > FREE_LIMIT) {
         await supabase.from("documents").delete().eq("id", row.id);
         await supabase.storage.from("documents").remove([filePath]);
         return fail(
-          `The free plan keeps up to ${FREE_LIMIT} documents. Docketr Plus (unlimited) is coming soon.`,
+          `The free plan keeps up to ${FREE_LIMIT} documents. Upgrade to Docketr Plus on the Plan page for unlimited.`,
           403,
         );
       }

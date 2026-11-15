@@ -121,6 +121,9 @@ a.row { display: flex; flex-direction: column; gap: 4px; color: inherit; text-de
 .plan-used { font-size: 13px; }
 .plan-btn { text-align: center; box-shadow: 3px 3px 0 var(--blue); }
 .plan-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.plan-error { font-size: 13px; color: #b3261e; }
+.plan-note { margin-top: 24px; box-shadow: 4px 4px 0 var(--blue); }
+.plan-test { margin-top: 16px; font-size: 13px; }
 a.row .one-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 a.row:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--ink); }
 .results > .box-label { margin-bottom: 0; }
