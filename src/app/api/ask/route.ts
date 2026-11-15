@@ -10,6 +10,7 @@ export const runtime = "nodejs";
 export const maxDuration = 120;
 
 const MAX_DOCS = 40; // newest first; plenty for testing
+const TEST_MODELS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]; // local model comparisons only
 
 // Cut a document into short chunks (one per line, long lines split at ~240 characters)
 // so that each citation is a tight quote, not a whole paragraph.
@@ -99,11 +100,19 @@ export async function POST(request: Request) {
 
   const client = new Anthropic();
   try {
+    // Test-only: on a local machine (never the live site) a request can pick the model and
+    // skip History, to compare answer quality and cost between models.
+    const testModel =
+      process.env.NODE_ENV !== "production" && TEST_MODELS.includes(body?.test_model) ? (body.test_model as string) : null;
+    const model = testModel ?? "claude-opus-5-5";
+    // Server-side fallback on a refusal exists for Opus/Sonnet; Haiku has none.
+    const fallback = model.startsWith("claude-haiku")
+      ? {}
+      : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const };
     const response = await client.beta.messages.create({
-      model: "claude-opus-5-5",
+      model,
       max_tokens: 4000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
+      ...fallback,
       output_config: { effort: "medium" },
       system: `You answer questions about one person's saved personal documents (leases, bills, receipts, letters, warranties). Answer only from the documents provided. Keep answers very short and easy to scan: start with a one-line direct answer, with no preamble, no restating the question, and no extra background. Answer only what was asked: don't add related facts the question didn't ask for. If the question genuinely needs more than one fact, put each fact on its own line as a short bullet ("- "), one fact per line. Only add a line if the person must act on something time-sensitive. Use plain words.
 
@@ -127,6 +136,10 @@ Sources: back each fact with the exact line from the document that states that f
       return [{ text: block.text, sources }];
     });
 
+    if (testModel) {
+      return NextResponse.json({ parts, model: response.model, usage: response.usage });
+    }
+
     // Save to History. If this fails (e.g. the history table isn't set up yet), still show the answer.
     const { error: saveError } = await supabase.from("questions").insert({ question, answer: parts });
     if (saveError) console.error("History save failed:", saveError.message);
@@ -135,6 +148,9 @@ Sources: back each fact with the exact line from the document that states that f
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) return fail("Too many requests. Wait a minute and try again.", 429);
     if (e instanceof Anthropic.AuthenticationError) return fail("The Claude API key was rejected. Check .env.local.", 500);
+    if (e instanceof Anthropic.BadRequestError && /credit balance/i.test(e.message)) {
+      return fail("Docketr's Claude credit has run out. Add credit at console.anthropic.com → Billing, then try again.", 402);
+    }
     if (e instanceof Anthropic.APIError) {
       console.error(`Claude API error ${e.status}`);
       return fail("Claude had a problem. Try again in a moment.", 502);
