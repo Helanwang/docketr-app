@@ -10,7 +10,7 @@ import { Footer } from "../footer";
 export const dynamic = "force-dynamic";
 
 const PLUS_PRICE = 7; // dollars per month
-const PLUS_YEARLY = 70; // dollars per year (about 2 months free)
+const PLUS_YEARLY = 50; // dollars per year (saves $34 vs paying monthly)
 const FREE_LIMIT = 10; // documents
 
 const FREE = [
@@ -67,7 +67,7 @@ export default async function PlanPage() {
             <span>/month</span>
           </div>
           <span className="muted plan-yearly">
-            or ${PLUS_YEARLY}/year, about 2 months free
+            or ${PLUS_YEARLY}/year, save ${PLUS_PRICE * 12 - PLUS_YEARLY}
           </span>
           <ul className="plan-list">
             {PLUS.map((f) => (
