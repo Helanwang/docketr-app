@@ -1,17 +1,15 @@
 // The Plan tab: Free vs Docketr Plus ($7/month).
 // No payments yet: the Plus button says "Coming soon". Real checkout (Stripe) comes later,
 // after Berkeley International Office confirms Helan can take money.
-// The 10-document limit is shown here but not enforced yet.
+// The free limit is enforced in /api/extract. Accounts in UNLIMITED_EMAILS skip it.
 import { redirect } from "next/navigation";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
 import { Header } from "../detail";
 import { Footer } from "../footer";
+import { FREE_LIMIT, PLUS_PRICE, PLUS_YEARLY, isUnlimited } from "@/lib/plan";
 
 export const dynamic = "force-dynamic";
 
-const PLUS_PRICE = 7; // dollars per month
-const PLUS_YEARLY = 50; // dollars per year (saves $34 vs paying monthly)
-const FREE_LIMIT = 2; // documents
 
 const FREE = [
   `Up to ${FREE_LIMIT} documents`,
@@ -35,6 +33,7 @@ export default async function PlanPage() {
 
   const { count } = await supabase.from("documents").select("id", { count: "exact", head: true });
   const used = count ?? 0;
+  const unlimited = isUnlimited(auth.user.email);
 
   return (
     <main className="wrap">
@@ -43,7 +42,7 @@ export default async function PlanPage() {
 
       <div className="plans">
         <section className="box plan">
-          <span className="box-label">FREE · YOUR PLAN</span>
+          <span className="box-label">FREE{unlimited ? "" : " · YOUR PLAN"}</span>
           <div className="plan-price">
             $0<span>/month</span>
           </div>
@@ -52,14 +51,22 @@ export default async function PlanPage() {
               <li key={f}>{f}</li>
             ))}
           </ul>
-          <div className="plan-meter" aria-label={`${used} of ${FREE_LIMIT} documents used`}>
-            <div style={{ width: `${Math.min(100, (used / FREE_LIMIT) * 100)}%` }} />
-          </div>
-          <span className="muted plan-used">
-            {used > FREE_LIMIT
-              ? `${used} documents · over the free limit of ${FREE_LIMIT}`
-              : `${used} of ${FREE_LIMIT} documents used`}
-          </span>
+          {unlimited ? (
+            <span className="muted plan-used">
+              Your account: unlimited (owner) · {used} documents
+            </span>
+          ) : (
+            <>
+              <div className="plan-meter" aria-label={`${used} of ${FREE_LIMIT} documents used`}>
+                <div style={{ width: `${Math.min(100, (used / FREE_LIMIT) * 100)}%` }} />
+              </div>
+              <span className="muted plan-used">
+                {used > FREE_LIMIT
+                  ? `${used} documents · over the free limit of ${FREE_LIMIT}`
+                  : `${used} of ${FREE_LIMIT} documents used`}
+              </span>
+            </>
+          )}
         </section>
 
         <section className="box plan">

@@ -7,6 +7,7 @@ import { NextResponse } from "next/server";
 import { extractDetails, SUPPORTED_TYPES, type SupportedType } from "@/lib/extract";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
 import { toFolderPath, topicsHint } from "@/lib/organize";
+import { FREE_LIMIT, isUnlimited } from "@/lib/plan";
 
 export const runtime = "nodejs";
 export const maxDuration = 120; // reading a long PDF can take a minute
@@ -34,6 +35,17 @@ export async function POST(request: Request) {
     return fail("Docketr reads photos (JPG, PNG, WebP) and PDFs. iPhone HEIC photos: export as JPG first.", 400);
   }
   if (file.size > MAX_BYTES) return fail("That file is over 20 MB. Try a smaller photo or PDF.", 400);
+
+  // Free plan limit, checked before Claude reads anything (so no API cost for blocked uploads).
+  if (!isUnlimited(auth.user.email)) {
+    const { count } = await supabase.from("documents").select("id", { count: "exact", head: true });
+    if ((count ?? 0) >= FREE_LIMIT) {
+      return fail(
+        `The free plan keeps up to ${FREE_LIMIT} documents. Docketr Plus (unlimited) is coming soon.`,
+        403,
+      );
+    }
+  }
 
   const base64 = Buffer.from(await file.arrayBuffer()).toString("base64");
 
@@ -79,6 +91,19 @@ export async function POST(request: Request) {
       console.error("Save failed:", insertError?.message);
       await supabase.storage.from("documents").remove([filePath]);
       return fail("Claude read it, but saving the details failed. Check the Supabase setup in README.md.", 500);
+    }
+    // Second check: several files read at once can all pass the first check together.
+    // If this save pushed a free account over the limit, undo it.
+    if (!isUnlimited(auth.user.email)) {
+      const { count } = await supabase.from("documents").select("id", { count: "exact", head: true });
+      if ((count ?? 0) > FREE_LIMIT) {
+        await supabase.from("documents").delete().eq("id", row.id);
+        await supabase.storage.from("documents").remove([filePath]);
+        return fail(
+          `The free plan keeps up to ${FREE_LIMIT} documents. Docketr Plus (unlimited) is coming soon.`,
+          403,
+        );
+      }
     }
     return NextResponse.json({ id: row.id });
   } catch (error) {
