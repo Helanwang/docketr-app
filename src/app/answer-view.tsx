@@ -10,6 +10,10 @@ import { Quote } from "./quote";
 import { SourcePreview, type PreviewTarget } from "./source-preview";
 
 export type Source = { doc_id: string; title: string; quote: string };
+
+// The "Check original" page for a quote: the real file with the quote highlighted on it.
+export const checkHref = (docId: string, quote: string) =>
+  `/documents/${docId}/check?q=${encodeURIComponent(quote.replace(/\s+/g, " ").trim().slice(0, 600))}`;
 export type Part = { text: string; sources: Source[] };
 
 export function AnswerView({ parts, id = "a" }: { parts: Part[]; id?: string }) {
@@ -143,6 +147,9 @@ export function AnswerView({ parts, id = "a" }: { parts: Part[]; id?: string }) 
                 <div className="source">
                   <Quote text={s.quote} />
                 </div>
+                <Link href={checkHref(s.doc_id, s.quote)} className="check-link">
+                  Check original ↗
+                </Link>
               </div>
             </li>
           ))}

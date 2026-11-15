@@ -4,6 +4,7 @@
 // then the document's full text, scrolled to the quoted line and highlighted.
 // Opens on hover (desktop) or tap (phone). Clicking the picture opens the original.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { checkHref } from "./answer-view";
 
 type DocData = { title: string; mime_type: string; text: string; file_url: string | null };
 
@@ -109,11 +110,9 @@ export function SourcePreview({
             )}
             <div className="src-title">
               <strong>{doc.title}</strong>
-              {doc.file_url && (
-                <a href={doc.file_url} target="_blank" rel="noreferrer" className="link">
-                  Open the original {isImage ? "photo" : "PDF"} ↗
-                </a>
-              )}
+              <a href={checkHref(target.docId, target.quote)} className="link">
+                Check original ↗
+              </a>
             </div>
           </div>
           <div ref={bodyRef} className="src-body">

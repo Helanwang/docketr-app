@@ -330,3 +330,20 @@ button.sources-num { border: none; cursor: pointer; padding: 0; }
 .src-title .link { font-size: 12px; }
 .src-body { overflow-y: auto; padding: 14px 16px; font-family: var(--font-mono); font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); }
 .src-body mark { background: rgba(47, 91, 255, 0.18); color: var(--ink); box-shadow: 0 0 0 2px rgba(47, 91, 255, 0.18); }
+
+/* --- Check original: the real file with the quote highlighted on the page --- */
+.check { margin-top: 20px; display: flex; flex-direction: column; gap: 20px; }
+.check-quote { box-shadow: 4px 4px 0 var(--blue); }
+.check-text { font-family: var(--font-mono); font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.check-status { margin-top: 10px; font-family: var(--font-sans); font-size: 13px; color: var(--muted); }
+.check-status.found { color: var(--ink); font-weight: 600; }
+.check-status.found::before { content: "✓ "; color: var(--blue); }
+.check-status.not-found, .check-status.error { color: #b3261e; }
+.check-file { display: flex; flex-direction: column; align-items: center; gap: 20px; }
+.check-page { position: relative; max-width: 100%; border: 1.5px solid var(--line); box-shadow: 4px 4px 0 var(--ink); background: #fff; }
+.check-canvas, .check-canvas canvas { display: block; width: 100%; height: 100%; }
+.check-hit { position: absolute; background: rgba(47, 91, 255, 0.25); outline: 2px solid var(--blue); pointer-events: none; }
+.check-page-num { position: absolute; top: -22px; left: 0; font-family: var(--font-sans); font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: var(--muted); }
+.check-image { display: block; max-width: 100%; border: 1.5px solid var(--line); box-shadow: 4px 4px 0 var(--ink); }
+.check-link { display: inline-block; margin-top: 6px; font-family: var(--font-sans); font-size: 12px; font-weight: 600; color: var(--blue); text-decoration: none; }
+.check-link:hover { text-decoration: underline; }
