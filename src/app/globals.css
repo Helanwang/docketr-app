@@ -416,3 +416,13 @@ button.sources-num { border: none; cursor: pointer; padding: 0; }
 .share-error { font-size: 13px; color: #b3261e; }
 .share-row { display: flex; flex-direction: column; gap: 6px; }
 .share-row.is-off { opacity: 0.6; box-shadow: none; }
+
+/* --- batch uploads: "Being filed" --- */
+.batch-notice { margin-top: 16px; font-family: var(--font-sans); font-size: 14px; box-shadow: 4px 4px 0 var(--blue); }
+.pending-box { margin-top: 20px; font-family: var(--font-sans); }
+.pending-note { font-size: 13px; margin-bottom: 8px; }
+.pending-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.pending-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 14px; }
+.pending-name { font-weight: 500; overflow-wrap: anywhere; }
+.pending-x { width: 8px; height: 8px; background: #b3261e; }
+.pending-error { font-size: 12px; color: #b3261e; }

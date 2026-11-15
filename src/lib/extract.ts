@@ -180,3 +180,73 @@ export async function readDocument(
   }
   return extractDetails(bytes.toString("base64"), mediaType, existingFolders, model, effort);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Batch reading (half price, finishes in the background). Builds exactly the same request as
+// the instant path above, so the reading is identical; only the delivery differs.
+
+export type BatchRead = {
+  params: Anthropic.Beta.Messages.Batches.BatchCreateParams.Request["params"];
+  mode: "pdf-text" | "read-file";
+  fullText: string | null;
+};
+
+export async function buildBatchRead(bytes: Buffer, mediaType: SupportedType, existingFolders = ""): Promise<BatchRead> {
+  if (mediaType === "application/pdf") {
+    try {
+      const pdf = await pdfText(new Uint8Array(bytes));
+      if (pdf.hasText) {
+        return {
+          mode: "pdf-text",
+          fullText: pdf.text,
+          params: {
+            model: UPLOAD_MODEL,
+            max_tokens: 16000,
+            output_config: { effort: UPLOAD_EFFORT, format: betaZodOutputFormat(DetailsOnlySchema) },
+            system: `${INSTRUCTIONS}\n\nThe document below is the text copied out of a PDF, one printed line per line (values typed into form boxes are included on their line). Every source_line must be copied exactly from this text.\n\n${ORGANIZE_RULES}\n${existingFolders}`,
+            messages: [
+              {
+                role: "user",
+                content: [
+                  { type: "document", source: { type: "text", media_type: "text/plain", data: pdf.text }, title: "Document text" },
+                  { type: "text", text: "Pull out the key details from this document." },
+                ],
+              },
+            ],
+          },
+        };
+      }
+    } catch (e) {
+      console.error("PDF text copy failed:", e instanceof Error ? e.message : e);
+    }
+  }
+  const data = bytes.toString("base64");
+  const fileBlock: Anthropic.Beta.BetaContentBlockParam =
+    mediaType === "application/pdf"
+      ? { type: "document", source: { type: "base64", media_type: mediaType, data } }
+      : { type: "image", source: { type: "base64", media_type: mediaType, data } };
+  return {
+    mode: "read-file",
+    fullText: null,
+    params: {
+      model: UPLOAD_MODEL,
+      max_tokens: 16000,
+      output_config: { effort: UPLOAD_EFFORT, format: betaZodOutputFormat(DocumentDetailsSchema) },
+      system: `${INSTRUCTIONS}\n\n${ORGANIZE_RULES}\n${existingFolders}`,
+      messages: [{ role: "user", content: [fileBlock, { type: "text", text: "Pull out the key details from this document." }] }],
+    },
+  };
+}
+
+// Turns one finished batch result into document details, checked against the same schema.
+export function parseBatchRead(message: Anthropic.Beta.BetaMessage, mode: string, fullText: string | null): DocumentDetails {
+  if (message.stop_reason === "refusal") throw new Error("Claude declined to read this document.");
+  if (message.stop_reason === "max_tokens") throw new Error("Claude couldn't finish reading this document.");
+  const text = message.content.map((b) => (b.type === "text" ? b.text : "")).join("");
+  const json = JSON.parse(text);
+  if (mode === "pdf-text") {
+    const parsed = DetailsOnlySchema.parse(json);
+    return { ...parsed, full_text: fullText ?? "" };
+  }
+  return DocumentDetailsSchema.parse(json);
+}

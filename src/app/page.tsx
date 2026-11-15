@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
 import { Header } from "./detail";
 import { Uploader } from "./uploader";
+import { PendingUploads } from "./pending-uploads";
 import { Footer } from "./footer";
 
 export const dynamic = "force-dynamic";
@@ -59,6 +60,12 @@ export default async function Home() {
     docs = (old.data ?? []).map((d) => ({ ...d, display_name: null, details: d.details as { kind: string }[] }));
   }
   const list = docs ?? [];
+  // Files still being read at half price (empty if update-11 hasn't been run yet).
+  const { data: pendingRows } = await supabase
+    .from("pending_uploads")
+    .select("id, file_name, status, error")
+    .order("created_at", { ascending: true });
+  const pending = (pendingRows ?? []) as { id: string; file_name: string; status: "reading" | "failed"; error: string | null }[];
 
   return (
     <main className="wrap">
@@ -69,6 +76,7 @@ export default async function Home() {
       </p>
 
       <Uploader />
+      <PendingUploads items={pending} />
 
       <section className="results">
         <span className="box-label">YOUR DOCUMENTS ({list.length})</span>

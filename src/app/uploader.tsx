@@ -36,6 +36,7 @@ export function Uploader() {
   const [busy, setBusy] = useState(false);
   const [items, setItems] = useState<Item[]>([]);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [dragging, setDragging] = useState(false);
 
   function update(i: number, patch: Partial<Item>) {
@@ -51,6 +52,7 @@ export function Uploader() {
       return;
     }
     setBusy(true);
+    setNotice("");
     setItems(files.map((f) => ({ name: f.name, status: "waiting" })));
 
     // Single file: keep the old flow and open it straight away.
@@ -64,6 +66,32 @@ export function Uploader() {
         setError(e instanceof Error ? e.message : "Something went wrong.");
         setBusy(false);
       }
+      return;
+    }
+
+    // Several files: send them to half-price batch reading. The originals are saved right away
+    // and the documents appear on this page as they finish (usually within minutes).
+    // If batch reading isn't set up yet, fall back to reading them instantly below.
+    try {
+      setItems(files.map((f) => ({ name: f.name, status: "reading" })));
+      const body = new FormData();
+      for (const f of files) body.append("file", await prepareFile(f));
+      const res = await fetch("/api/extract-batch", { method: "POST", body });
+      const data = await res.json();
+      if (res.ok) {
+        setItems([]);
+        setNotice(
+          `Sent ${data.waiting} documents to be filed at half price. They'll appear below as they finish, usually within a few minutes. You can leave this page.`,
+        );
+        setBusy(false);
+        router.refresh();
+        return;
+      }
+      if (!/aren't set up/.test(data.error ?? "")) throw new Error(data.error ?? "Something went wrong.");
+    } catch (e) {
+      setItems([]);
+      setError(e instanceof Error ? e.message : "Something went wrong.");
+      setBusy(false);
       return;
     }
 
@@ -157,6 +185,7 @@ export function Uploader() {
         </div>
       )}
 
+      {notice && <div className="box batch-notice">{notice}</div>}
       {error && <div className="box error">{error}</div>}
     </>
   );
