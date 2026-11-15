@@ -30,6 +30,30 @@ function toChunks(text: string): string[] {
 
 type DetailRow = { kind: string; label: string; value: string; source_line: string };
 
+// Words too common to show that a quote backs up a sentence.
+const COMMON = new Set(
+  "the and for are was were you your yours this that with from have has had not but all any can will its our out who what when where which how per via into onto than then them they their there here about after before over under more most some such only also just".split(
+    " ",
+  ),
+);
+
+// The meaningful words and numbers in a piece of text: words of 3+ letters (minus common ones)
+// and any number with 2+ digits (dates, amounts, IDs), with punctuation stripped.
+function keywords(text: string): Set<string> {
+  const out = new Set<string>();
+  for (const raw of text.toLowerCase().split(/[^a-z0-9$]+/)) {
+    const w = raw.replace(/^\$/, "");
+    if (/^\d{2,}$/.test(w) || (w.length >= 3 && /[a-z]/.test(w) && !COMMON.has(w))) out.add(w);
+  }
+  return out;
+}
+
+function sharesKeyword(answerText: string, quote: string): boolean {
+  const a = keywords(answerText);
+  for (const w of keywords(quote)) if (a.has(w)) return true;
+  return false;
+}
+
 function fail(message: string, status: number) {
   return NextResponse.json({ error: message }, { status });
 }
@@ -81,19 +105,24 @@ export async function POST(request: Request) {
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       output_config: { effort: "medium" },
-      system: `You answer questions about one person's saved personal documents (leases, bills, receipts, letters, warranties). Answer only from the documents provided. Keep answers very short and easy to scan: start with a one-line direct answer, with no preamble, no restating the question, and no extra background. If more than one fact is needed, put each fact on its own line as a short bullet ("- "), one fact per line, never several facts in one sentence. Only add a line if the person must act on something time-sensitive. Use plain words. If the documents don't contain the answer, say so clearly and don't guess. When a date is relative (like "within 30 days"), say what it is relative to. Today's date is ${new Date().toISOString().slice(0, 10)}.`,
+      system: `You answer questions about one person's saved personal documents (leases, bills, receipts, letters, warranties). Answer only from the documents provided. Keep answers very short and easy to scan: start with a one-line direct answer, with no preamble, no restating the question, and no extra background. Answer only what was asked: don't add related facts the question didn't ask for. If the question genuinely needs more than one fact, put each fact on its own line as a short bullet ("- "), one fact per line. Only add a line if the person must act on something time-sensitive. Use plain words.
+
+Sources: back each fact with the exact line from the document that states that fact's value (for "which college am I in", the line naming the school and college; for "how much was my deposit", the line with the amount). Never cite a page title, header, timestamp, label, or nearby line in place of the line that actually contains the answer. The direct answer on the first line must always have its own source attached to that sentence itself. Never repeat the answer as a second list of raw document lines just to attach sources; if the question has one answer, the whole reply is that one cited sentence. Don't say where the information came from in the answer text (no "this is based on your..."); the sources already show that. Write the answer as a natural sentence in normal capitalization (for example "You're at UC Berkeley, in the College of Letters & Science."), not by pasting the document's raw wording, labels, or ALL-CAPS text into the sentence. If the documents don't contain the answer, say so clearly and don't guess. When a date is relative (like "within 30 days"), say what it is relative to. Today's date is ${new Date().toISOString().slice(0, 10)}.`,
       messages: [{ role: "user", content: blocks }],
     });
 
     if (response.stop_reason === "refusal") return fail("Claude declined to answer that.", 400);
 
     // Turn Claude's answer into pieces of text, each with the passages it came from.
+    // Safety filter: a source must share at least one real word or number with the text it's
+    // attached to. That drops "random" quotes (a header or a nearby line) that don't show the answer.
     const parts = response.content.flatMap((block) => {
       if (block.type !== "text") return [];
       const sources = (block.citations ?? []).flatMap((c) => {
         if (c.type !== "char_location" && c.type !== "content_block_location") return [];
         const doc = docs[c.document_index];
-        return doc ? [{ doc_id: doc.id, title: doc.title, quote: c.cited_text }] : [];
+        if (!doc || !sharesKeyword(block.text, c.cited_text)) return [];
+        return [{ doc_id: doc.id, title: doc.title, quote: c.cited_text }];
       });
       return [{ text: block.text, sources }];
     });
