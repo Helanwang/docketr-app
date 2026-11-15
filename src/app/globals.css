@@ -537,3 +537,5 @@ button.sources-num { border: none; cursor: pointer; padding: 0; }
 .chat-live { border-top: 1px dashed rgba(11, 11, 11, 0.25); padding-top: 12px; }
 .chat-caret { display: inline-block; width: 7px; height: 1em; margin-left: 2px; vertical-align: -0.12em; background: var(--blue); animation: blink 1s steps(1) infinite; }
 .chat-note { font-family: var(--font-sans); font-size: 11px; color: var(--muted); }
+.chat-suggestions { transition: opacity 250ms ease; }
+.chat-suggestions.fading { opacity: 0; }

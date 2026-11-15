@@ -18,6 +18,8 @@ type Turn = {
 };
 
 const STORE = "docketr-ask-conversation";
+const SHOWN = 4; // suggestions visible at once
+const ROTATE_MS = 7000; // a new set every 7 seconds
 // Real progress from the server: 0 finding documents, 1 reading them, 2 writing, 3 double-checking.
 const stepText = (step: number, docs: number) =>
   [
@@ -43,6 +45,10 @@ export function Ask({ hasDocs, suggestions }: { hasDocs: boolean; suggestions: s
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState(0);
   const [docCount, setDocCount] = useState(0);
+  // Suggestions rotate: SHOWN at a time, a new set every ROTATE_MS, paused while hovered.
+  const [offset, setOffset] = useState(0);
+  const [hovering, setHovering] = useState(false);
+  const [fading, setFading] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -137,6 +143,26 @@ export function Ask({ hasDocs, suggestions }: { hasDocs: boolean; suggestions: s
 
   const empty = turns.length === 0;
 
+  // The pool minus anything already asked in this conversation.
+  const asked = new Set(turns.map((t) => t.question.toLowerCase()));
+  const pool = suggestions.filter((q) => !asked.has(q.toLowerCase()));
+  const shownSuggestions = pool.length <= SHOWN ? pool : Array.from({ length: SHOWN }, (_, i) => pool[(offset + i) % pool.length]);
+
+  useEffect(() => {
+    if (pool.length <= SHOWN || hovering || busy) return;
+    const t = setInterval(() => {
+      setFading(true);
+      setTimeout(() => {
+        setOffset((o) => (o + SHOWN) % pool.length);
+        setFading(false);
+      }, 250);
+    }, ROTATE_MS);
+    return () => clearInterval(t);
+  }, [pool.length, hovering, busy]);
+
+  // The grey hint in the input cycles through the pool too.
+  const hint = pool.length ? `e.g. ${pool[(offset + SHOWN) % pool.length]}` : "Ask about your documents…";
+
   return (
     <section className={`chat ${empty ? "is-empty" : ""}`}>
       {!empty && (
@@ -173,9 +199,13 @@ export function Ask({ hasDocs, suggestions }: { hasDocs: boolean; suggestions: s
       </div>
 
       <div className="chat-dock">
-        {hasDocs && !busy && (empty || turns.length < 2) && suggestions.length > 0 && (
-          <div className="chat-suggestions">
-            {suggestions.map((s) => (
+        {hasDocs && !busy && shownSuggestions.length > 0 && (
+          <div
+            className={`chat-suggestions ${fading ? "fading" : ""}`}
+            onMouseEnter={() => setHovering(true)}
+            onMouseLeave={() => setHovering(false)}
+          >
+            {shownSuggestions.map((s) => (
               <button key={s} type="button" className="chip" onClick={() => ask(s)}>
                 {s}
               </button>
@@ -200,7 +230,7 @@ export function Ask({ hasDocs, suggestions }: { hasDocs: boolean; suggestions: s
                 ask(question);
               }
             }}
-            placeholder={hasDocs ? "Ask about your documents…" : "Upload a document first"}
+            placeholder={hasDocs ? hint : "Upload a document first"}
             disabled={!hasDocs || busy}
             maxLength={1000}
             aria-label="Your question"

@@ -1,6 +1,6 @@
 // The Ask tab: a conversation about your saved documents.
-// Suggestions come from the person's own documents (upcoming deadlines first, then recent
-// documents), built from details saved at upload, so they cost nothing.
+// Suggestions come from the person's own documents (upcoming deadlines first, then questions
+// that fit each kind of document), built from details saved at upload, so they cost nothing.
 import { redirect } from "next/navigation";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
 import { Header } from "../detail";
@@ -17,16 +17,24 @@ type Row = {
 };
 
 // "2026-05 Nevada DMV Driver Record" → "Nevada DMV driver record"
+// Only ordinary words are lowercased; names (Berkeley, Nevada, Eastridge…) stay as written.
+const ORDINARY = new Set(
+  "receipt record report card license licence permit prescription notice agreement transcript transcripts summary statement application request evidence notification interim driver authorization identification student parking loan aggregate official unofficial academic progress weekly class schedule eyeglass optometry biometrics privacy financial aid wage income immunization form limited term commuter fingerprint".split(" "),
+);
 function shortName(d: Row) {
   const n = (d.display_name || d.title).replace(/^\d{4}(-\d{2})?\s+/, "").trim();
-  return n.charAt(0) + n.slice(1).replace(/\b([A-Z])([a-z]+)\b/g, (m, a, b) => (/^(DMV|USCIS|IRS|UC)$/.test(m) ? m : a.toLowerCase() + b));
+  return n.replace(/\b([A-Z][a-z]+)\b/g, (w) => (ORDINARY.has(w.toLowerCase()) ? w.toLowerCase() : w));
 }
 
+// A pool of questions that fit the person's own documents, most useful first. The chat shows a
+// few at a time and rotates through the rest. Built from saved details, so it costs nothing.
 function suggestions(docs: Row[]): string[] {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const out: string[] = [];
-  const add = (q: string) => !out.includes(q) && out.length < 4 && out.push(q);
+  const add = (q: string) => !out.includes(q) && out.length < 16 && out.push(q);
+  const is = (d: Row, re: RegExp) => re.test(`${d.document_type} ${d.title} ${d.display_name ?? ""}`);
+  const year = (d: Row) => (d.display_name || d.title).match(/\b(20\d\d)\b/g)?.pop();
 
   // 1. Documents with a deadline coming up (soonest first).
   const upcoming = docs
@@ -40,15 +48,40 @@ function suggestions(docs: Row[]): string[] {
     })
     .filter((x) => x.days !== undefined)
     .sort((a, b) => (a.days ?? 0) - (b.days ?? 0));
-  for (const { d } of upcoming.slice(0, 2)) add(`What's due on my ${shortName(d)}?`);
+  for (const { d } of upcoming.slice(0, 3)) add(`What's due on my ${shortName(d)}?`);
 
-  // 2. A lease or sublet: the questions people most often have.
-  const lease = docs.find((d) => /lease|sublet|rental/i.test(`${d.document_type} ${d.title}`));
-  if (lease) add(`What does my ${/sublet/i.test(lease.title) ? "sublet" : "lease"} say about moving out?`);
+  // 2. Questions that fit each kind of document (newest documents first).
+  for (const d of docs) {
+    const name = shortName(d);
+    if (is(d, /lease|sublet|rental/i)) {
+      const what = /sublet/i.test(d.title) ? "sublet" : "lease";
+      add(`What does my ${what} say about moving out?`);
+      add(`How much is my rent?`);
+    } else if (is(d, /license|driver|identification|\bid\b|passport|permit card/i)) {
+      add(`When does my ${name} expire?`);
+    } else if (is(d, /receipt|invoice|bill/i)) {
+      add(`How much did I pay for my ${name.replace(/\s*receipt$/i, "")}?`);
+    } else if (is(d, /transcript|academic|grade|degree/i)) {
+      add("What's my GPA?");
+      add("What classes am I taking?");
+    } else if (is(d, /tax|w-2|1098|1099|wage/i)) {
+      const y = year(d);
+      add(y ? `How much did I earn in ${y}?` : "How much did I earn last year?");
+    } else if (is(d, /loan/i)) {
+      add("How much was my student loan?");
+    } else if (is(d, /financial aid/i)) {
+      add("How much financial aid did I get?");
+    } else if (is(d, /uscis|immigration|i-765|i-797|asylum/i)) {
+      add(`What does my ${name} ask me to do?`);
+    } else if (is(d, /medical|prescription|immuniz|vaccine/i)) {
+      add(`What's on my ${name}?`);
+    }
+  }
 
   // 3. General ones that work for any set of papers.
   add("What do I need to do this month?");
   add("What ID numbers do I have?");
+  add("What deadlines are coming up?");
   return out;
 }
 
