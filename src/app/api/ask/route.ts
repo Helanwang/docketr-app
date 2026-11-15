@@ -5,7 +5,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
-import { pickDocs, type PickableDoc } from "@/lib/pick-docs";
+import { triage, type PickableDoc } from "@/lib/pick-docs";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -84,14 +84,34 @@ export async function POST(request: Request) {
 
   const client = new Anthropic();
   try {
-    // Step 1: a cheap model picks which documents could hold the answer (see lib/pick-docs.ts).
-    const { picked, usage: pickUsage } = await pickDocs(client, docs as PickableDoc[], question);
+    const isTest = process.env.NODE_ENV !== "production" && TEST_MODELS.includes(body?.test_model);
+
+    // Step 1 (triage, cheap model; see lib/pick-docs.ts): answer straight from saved details
+    // when one plainly states the answer, otherwise pick which documents to open.
+    const { quick, picked, usage: pickUsage } = await triage(client, docs as PickableDoc[], question);
+
+    // Quick answer: sources are the exact lines saved at upload, so no expensive model runs.
+    if (quick) {
+      const parts = quick.map((p) => ({
+        text: p.text,
+        sources: p.sources.flatMap(({ docIndex, detailIndex }) => {
+          const d = docs[docIndex];
+          const detail = (d.details as DetailRow[])[detailIndex];
+          return detail?.source_line ? [{ doc_id: d.id, title: d.title, quote: detail.source_line }] : [];
+        }),
+      }));
+      if (isTest) return NextResponse.json({ parts, quick: true, pickUsage });
+      const { error: saveError } = await supabase.from("questions").insert({ question, answer: parts });
+      if (saveError) console.error("History save failed:", saveError.message);
+      return NextResponse.json({ parts });
+    }
+
     const chosen = picked.map((i) => docs[i]);
 
     // Nothing could contain the answer: say so without paying for the main model.
     if (chosen.length === 0) {
       const parts = [{ text: "I couldn't find that in your saved documents.", sources: [] }];
-      if (process.env.NODE_ENV !== "production" && TEST_MODELS.includes(body?.test_model)) {
+      if (isTest) {
         return NextResponse.json({ parts, picked: [], pickUsage });
       }
       const { error: saveError } = await supabase.from("questions").insert({ question, answer: parts });
