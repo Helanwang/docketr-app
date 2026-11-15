@@ -8,10 +8,25 @@
 import { useEffect, useRef, useState } from "react";
 import { AnswerView, type Part } from "./answer-view";
 
-type Turn = { id: string; question: string; parts: Part[] | null; error: string };
+type Turn = {
+  id: string;
+  question: string;
+  parts: Part[] | null; // the finished, checked answer with sources
+  error: string;
+  live?: string; // the answer text as it's being written (before sources are attached)
+  note?: string; // e.g. "Double-checked by a second model"
+};
 
 const STORE = "docketr-ask-conversation";
-const STEPS = ["Finding the right documents…", "Reading them…", "Writing the answer with sources…"];
+// Real progress from the server: 0 finding documents, 1 reading them, 2 writing, 3 double-checking.
+const stepText = (step: number, docs: number) =>
+  [
+    "Finding the right documents…",
+    `Reading ${docs > 1 ? `${docs} documents` : "the document"}…`,
+    "Writing the answer…",
+    "Double-checking with a second model…",
+    "Adding sources…",
+  ][step] ?? "Working…";
 
 function load(): Turn[] {
   try {
@@ -27,6 +42,7 @@ export function Ask({ hasDocs, suggestions }: { hasDocs: boolean; suggestions: s
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState(0);
+  const [docCount, setDocCount] = useState(0);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -52,17 +68,7 @@ export function Ask({ hasDocs, suggestions }: { hasDocs: boolean; suggestions: s
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [turns, busy]);
 
-  // Step-by-step progress while waiting (the steps are what really happens; timing is approximate).
-  useEffect(() => {
-    if (!busy) return;
-    setStep(0);
-    const a = setTimeout(() => setStep(1), 1500);
-    const b = setTimeout(() => setStep(2), 4500);
-    return () => {
-      clearTimeout(a);
-      clearTimeout(b);
-    };
-  }, [busy]);
+
 
   // The input grows with what you type (up to a few lines).
   useEffect(() => {
@@ -79,21 +85,52 @@ export function Ask({ hasDocs, suggestions }: { hasDocs: boolean; suggestions: s
     setQuestion("");
     setBusy(true);
     update((prev) => [...prev, { id, question: text, parts: null, error: "" }]);
+    setStep(0);
+    setDocCount(0);
     let parts: Part[] | null = null;
     let error = "";
+    let note = "";
     try {
       const res = await fetch("/api/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: text }),
+        body: JSON.stringify({ question: text, stream: true }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
-      parts = data.parts;
+      if (!res.body) throw new Error("Something went wrong.");
+      // Read the stream line by line: progress, then the text as it's written, then the final answer.
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let live = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let nl: number;
+        while ((nl = buffer.indexOf("\n")) !== -1) {
+          const line = buffer.slice(0, nl).trim();
+          buffer = buffer.slice(nl + 1);
+          if (!line) continue;
+          const ev = JSON.parse(line);
+          if (ev.type === "status") {
+            setStep(ev.step);
+            if (ev.docs) setDocCount(ev.docs);
+          } else if (ev.type === "text") {
+            live += ev.delta;
+            const shown = live;
+            update((prev) => prev.map((t) => (t.id === id ? { ...t, live: shown } : t)));
+          } else if (ev.type === "final") {
+            if (ev.status >= 400) throw new Error(ev.data?.error ?? "Something went wrong.");
+            parts = ev.data.parts;
+            if (ev.data.rechecked) note = "Double-checked by a second model to make sure every number has a source.";
+          }
+        }
+      }
+      if (!parts) throw new Error("The answer was cut off. Try asking again.");
     } catch (e) {
       error = e instanceof Error ? e.message : "Something went wrong.";
     }
-    update((prev) => prev.map((t) => (t.id === id ? { ...t, parts, error } : t)));
+    update((prev) => prev.map((t) => (t.id === id ? { ...t, parts, error, note, live: undefined } : t)));
     setBusy(false);
     inputRef.current?.focus();
   }
@@ -116,10 +153,18 @@ export function Ask({ hasDocs, suggestions }: { hasDocs: boolean; suggestions: s
           <div key={t.id} className="box chat-turn">
             <div className="chat-q">{t.question}</div>
             {t.parts && <AnswerView parts={t.parts} id={`c${t.id}`} question={t.question} />}
+            {t.note && <p className="chat-note">{t.note}</p>}
             {t.error && <p className="share-error">{t.error}</p>}
-            {!t.parts && !t.error && (
+            {!t.parts && !t.error && t.live && (
+              // The answer as it's being written; source numbers appear when it's finished.
+              <p className="answer-text chat-live">
+                {t.live.replace(/\*\*/g, "").replace(/(^|\n)[ \t]*[-*] /g, "$1• ")}
+                <span className="chat-caret" aria-hidden />
+              </p>
+            )}
+            {!t.parts && !t.error && !(t.live && step === 2) && (
               <p className="chat-progress">
-                <span className="blink" aria-hidden /> {STEPS[step]}
+                <span className="blink" aria-hidden /> {stepText(step, docCount)}
               </p>
             )}
           </div>

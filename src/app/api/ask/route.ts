@@ -131,7 +131,35 @@ function fail(message: string, status: number) {
   return NextResponse.json({ error: message }, { status });
 }
 
+type Emit = (event: Record<string, unknown>) => void;
+
+// POST /api/ask  { question, stream? }
+// Without `stream`: one JSON reply (parts) when the answer is ready.
+// With `stream: true`: a stream of lines, one JSON event per line, so the chat can show the
+// answer as it's written: {type:"status",step} while working, {type:"text",delta} as the
+// main model writes, then {type:"final",status,data} with the checked answer and its sources.
 export async function POST(request: Request) {
+  const body = await request.json().catch(() => null);
+  if (!body?.stream) return handleAsk(body);
+
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      const emit: Emit = (event) => controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+      try {
+        const res = await handleAsk(body, emit);
+        emit({ type: "final", status: res.status, data: await res.json() });
+      } catch {
+        emit({ type: "final", status: 500, data: { error: "Something went wrong." } });
+      }
+      controller.close();
+    },
+  });
+  return new Response(stream, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" } });
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function handleAsk(body: any, emit?: Emit) {
   if (!process.env.ANTHROPIC_API_KEY) return fail("No Claude API key. See README.md.", 500);
   if (!supabaseConfigured) return fail("Supabase isn't connected yet. See README.md.", 500);
 
@@ -139,7 +167,6 @@ export async function POST(request: Request) {
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return fail("Please sign in first.", 401);
 
-  const body = await request.json().catch(() => null);
   const question = typeof body?.question === "string" ? body.question.trim() : "";
   if (!question) return fail("Type a question first.", 400);
   if (question.length > 1000) return fail("Keep the question under 1,000 characters.", 400);
@@ -198,6 +225,7 @@ export async function POST(request: Request) {
     }
 
     const chosen = (quickFailed ? docs.map((_, i) => i).slice(0, 6) : picked).map((i) => docs[i]);
+    emit?.({ type: "status", step: 1, docs: chosen.length });
 
     // Nothing could contain the answer: say so without paying for the main model.
     if (chosen.length === 0) {
@@ -250,21 +278,30 @@ Sources: back each fact with the exact line from the document that states that f
     // One answer from the main model, turned into pieces of text with the passages they came from.
     // Safety filter: a source must share at least one real word or number with the text it's
     // attached to. That drops "random" quotes (a header or a nearby line) that don't show the answer.
-    const answerOnce = async (model: string, reminder?: string) => {
-      const response = await client.beta.messages.create({
+    const answerOnce = async (model: string, reminder?: string, live?: Emit) => {
+      const params = {
         model,
         max_tokens: 4000,
         ...fallbackFor(model),
-        output_config: { effort: "medium" },
+        output_config: { effort: "medium" as const },
         // The instructions are identical for every question, so Claude can reuse its reading of
         // them for a few minutes at about 1/20 of the price (prompt caching). The documents differ
         // per question, so they aren't marked: marking costs 25% extra on first use.
-        system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
+        system: [{ type: "text" as const, text: SYSTEM, cache_control: { type: "ephemeral" as const } }],
         messages: [
-          { role: "user", content: blocks },
+          { role: "user" as const, content: blocks },
           ...(reminder ? [{ role: "system" as const, content: reminder }] : []),
         ],
-      });
+      };
+      // Live: send the text to the chat as it's written; the finished message is the same.
+      let response: Anthropic.Beta.BetaMessage;
+      if (live) {
+        const s = client.beta.messages.stream(params);
+        s.on("text", (delta) => live({ type: "text", delta }));
+        response = await s.finalMessage();
+      } else {
+        response = await client.beta.messages.create(params);
+      }
       const parts = response.content.flatMap((block) => {
         if (block.type !== "text") return [];
         const sources = (block.citations ?? []).flatMap((c) => {
@@ -282,7 +319,9 @@ Sources: back each fact with the exact line from the document that states that f
       return { response, parts, raw };
     };
 
-    let { response, parts, raw } = await answerOnce(primaryModel);
+    emit?.({ type: "status", step: 2 });
+    let { response, parts, raw } = await answerOnce(primaryModel, undefined, emit);
+    emit?.({ type: "status", step: 4 }); // writing done; now checking and attaching sources
     const firstUsage = response.usage;
     if (response.stop_reason === "refusal") return fail("Claude declined to answer that.", 400);
 
@@ -320,6 +359,7 @@ Sources: back each fact with the exact line from the document that states that f
     const forced = Boolean(testModel) && body?.test_force_retry === true;
     if (unsourcedNumbers(parts) || leaked || forced) {
       retried = true;
+      emit?.({ type: "status", step: 3, backup: true });
       const second = await answerOnce(
         BACKUP_MODEL,
         leaked ? undefined : "Your previous answer left some amounts, dates or ID numbers without sources. Answer again, and attach a citation from the documents to every fact.",
@@ -358,7 +398,7 @@ Sources: back each fact with the exact line from the document that states that f
     const { error: saveError } = await supabase.from("questions").insert({ question, answer: parts });
     if (saveError) console.error("History save failed:", saveError.message);
 
-    return NextResponse.json({ parts });
+    return NextResponse.json({ parts, rechecked: retried });
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) return fail("Too many requests. Wait a minute and try again.", 429);
     if (e instanceof Anthropic.AuthenticationError) return fail("The Claude API key was rejected. Check .env.local.", 500);
