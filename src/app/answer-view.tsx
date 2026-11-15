@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Quote } from "./quote";
 import { SourcePreview, type PreviewTarget } from "./source-preview";
+import { CheckPopover, type CheckTarget } from "./check-popover";
 
 export type Source = { doc_id: string; title: string; quote: string };
 
@@ -59,6 +60,38 @@ export function AnswerView({ parts, id = "a" }: { parts: Part[]; id?: string }) 
     };
   }, [preview]);
   useEffect(() => () => clearTimeout(timer.current), []);
+
+  // Hover popup for "Check original" (the real page with the quote highlighted).
+  // Opening it closes the text preview, so only one popup shows at a time.
+  const [check, setCheck] = useState<CheckTarget | null>(null);
+  const checkTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cancelCheck = () => clearTimeout(checkTimer.current);
+  const showCheck = (s: Source, el: HTMLElement) => {
+    cancelCheck();
+    cancel();
+    setPreview(null);
+    const rect = el.getBoundingClientRect();
+    checkTimer.current = setTimeout(() => setCheck({ docId: s.doc_id, quote: s.quote, rect }), 200);
+  };
+  const hideCheck = () => {
+    cancelCheck();
+    checkTimer.current = setTimeout(() => setCheck(null), 250);
+  };
+  useEffect(() => {
+    if (!check) return;
+    const onScroll = (e: Event) => {
+      if (e.target instanceof Element && e.target.closest(".check-pop")) return;
+      setCheck(null);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setCheck(null);
+    window.addEventListener("scroll", onScroll, { passive: true, capture: true });
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("scroll", onScroll, { capture: true });
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [check]);
+  useEffect(() => () => clearTimeout(checkTimer.current), []);
 
   // Number each distinct quote once, in the order it first appears.
   const list: Source[] = [];
@@ -147,7 +180,12 @@ export function AnswerView({ parts, id = "a" }: { parts: Part[]; id?: string }) 
                 <div className="source">
                   <Quote text={s.quote} />
                 </div>
-                <Link href={checkHref(s.doc_id, s.quote)} className="check-link">
+                <Link
+                  href={checkHref(s.doc_id, s.quote)}
+                  className="check-link"
+                  onMouseEnter={(e) => showCheck(s, e.currentTarget)}
+                  onMouseLeave={hideCheck}
+                >
                   Check original ↗
                 </Link>
               </div>
@@ -156,7 +194,8 @@ export function AnswerView({ parts, id = "a" }: { parts: Part[]; id?: string }) 
         </ol>
       )}
 
-      {preview && <SourcePreview target={preview} onEnter={cancel} onLeave={hide} />}
+      {preview && !check && <SourcePreview target={preview} onEnter={cancel} onLeave={hide} />}
+      {check && <CheckPopover target={check} onEnter={cancelCheck} onLeave={hideCheck} />}
     </div>
   );
 }

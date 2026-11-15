@@ -10,7 +10,7 @@ type DocData = { title: string; mime_type: string; text: string; file_url: strin
 
 // One fetch per document per page visit.
 const cache = new Map<string, Promise<DocData>>();
-function loadDoc(id: string): Promise<DocData> {
+export function loadDoc(id: string): Promise<DocData> {
   if (!cache.has(id)) {
     cache.set(
       id,
