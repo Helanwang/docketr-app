@@ -42,7 +42,7 @@ export async function POST(request: Request) {
     const { count } = await supabase.from("documents").select("id", { count: "exact", head: true });
     if ((count ?? 0) >= FREE_LIMIT) {
       return fail(
-        `The free plan keeps up to ${FREE_LIMIT} documents. Upgrade to Docketr Plus on the Plan page for unlimited.`,
+        `The free plan keeps up to ${FREE_LIMIT} documents. Upgrade to Docketr Plus in Settings (Plan) for unlimited.`,
         403,
       );
     }
@@ -103,7 +103,7 @@ export async function POST(request: Request) {
         await supabase.from("documents").delete().eq("id", row.id);
         await supabase.storage.from("documents").remove([filePath]);
         return fail(
-          `The free plan keeps up to ${FREE_LIMIT} documents. Upgrade to Docketr Plus on the Plan page for unlimited.`,
+          `The free plan keeps up to ${FREE_LIMIT} documents. Upgrade to Docketr Plus in Settings (Plan) for unlimited.`,
           403,
         );
       }

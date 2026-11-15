@@ -1,7 +1,8 @@
-// The Plan tab: Free vs Docketr Plus ($7/month or $50/year).
+// The Plan page (opened from Settings): Free vs Docketr Plus ($7/month or $50/year).
 // "Upgrade" opens Stripe Checkout; "Manage or cancel" opens Stripe's billing portal.
 // Which plan someone is on comes from Stripe (src/lib/plan.ts).
 // The free limit is enforced in /api/extract. Accounts in UNLIMITED_EMAILS skip it.
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
 import { Header } from "../detail";
@@ -66,6 +67,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   return (
     <main className="wrap">
       <Header email={auth.user.email} />
+      <Link href="/settings" className="link">← Settings</Link>
       <p className="sub">Start free. Upgrade when your papers outgrow it.</p>
 
       {upgraded && plan.kind === "plus" && (

@@ -9,9 +9,9 @@ import { DeleteQuestion } from "./delete-question";
 
 export type HistoryItem = { id: string; question: string; answer: Part[]; createdAt: string };
 
-const SECTIONS = ["Today", "Yesterday", "This week", "Earlier"];
+export const SECTIONS = ["Today", "Yesterday", "This week", "Earlier"];
 
-function section(iso: string) {
+export function section(iso: string) {
   const d = new Date(iso);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -23,7 +23,7 @@ function section(iso: string) {
   return "Earlier";
 }
 
-function when(iso: string) {
+export function when(iso: string) {
   const d = new Date(iso);
   const s = section(iso);
   if (s === "Today" || s === "Yesterday") return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
@@ -31,7 +31,7 @@ function when(iso: string) {
 }
 
 // Plain text of an answer: no **bold** markers, bullets joined into one line.
-const plain = (parts: Part[]) =>
+export const plain = (parts: Part[]) =>
   parts
     .map((p) => p.text)
     .join("")
@@ -41,7 +41,7 @@ const plain = (parts: Part[]) =>
     .trim();
 
 // "what is my gym fee" → "What is my gym fee?"
-const tidyQuestion = (q: string) => {
+export const tidyQuestion = (q: string) => {
   const t = q.trim();
   const capped = t.charAt(0).toUpperCase() + t.slice(1);
   return /[?.!]$/.test(capped) ? capped : `${capped}?`;

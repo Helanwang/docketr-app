@@ -41,7 +41,7 @@ export async function POST(request: Request) {
       supabase.from("pending_uploads").select("id", { count: "exact", head: true }).eq("status", "reading"),
     ]);
     if ((saved ?? 0) + (waiting ?? 0) + files.length > FREE_LIMIT) {
-      return fail(`The free plan keeps up to ${FREE_LIMIT} documents. Upgrade to Docketr Plus on the Plan page for unlimited.`, 403);
+      return fail(`The free plan keeps up to ${FREE_LIMIT} documents. Upgrade to Docketr Plus in Settings (Plan) for unlimited.`, 403);
     }
   }
 

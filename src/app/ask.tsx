@@ -39,7 +39,7 @@ function load(): Turn[] {
   }
 }
 
-export function Ask({ hasDocs, suggestions }: { hasDocs: boolean; suggestions: string[] }) {
+export function Ask({ hasDocs, suggestions, onAnswered }: { hasDocs: boolean; suggestions: string[]; onAnswered?: () => void }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
@@ -139,6 +139,7 @@ export function Ask({ hasDocs, suggestions }: { hasDocs: boolean; suggestions: s
     update((prev) => prev.map((t) => (t.id === id ? { ...t, parts, error, note, live: undefined } : t)));
     setBusy(false);
     inputRef.current?.focus();
+    if (parts) onAnswered?.(); // the answer is saved to History: let the History list pick it up
   }
 
   const empty = turns.length === 0;

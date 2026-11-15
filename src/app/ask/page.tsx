@@ -4,7 +4,8 @@
 import { redirect } from "next/navigation";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
 import { Header } from "../detail";
-import { Ask } from "../ask";
+import { AskWithHistory } from "../ask-history";
+import type { Part } from "../answer-view";
 
 export const dynamic = "force-dynamic";
 
@@ -98,10 +99,26 @@ export default async function AskPage() {
     .limit(100);
   const list = (docs ?? []) as Row[];
 
+  // Past questions for the History list on the left (no table yet = just an empty list).
+  const { data: past } = await supabase
+    .from("questions")
+    .select("id, question, answer, created_at")
+    .order("created_at", { ascending: false })
+    .limit(200);
+
   return (
-    <main className="wrap ask-page">
+    <main className="wrap wide ask-page">
       <Header email={auth.user.email} />
-      <Ask hasDocs={list.length > 0} suggestions={suggestions(list)} />
+      <AskWithHistory
+        hasDocs={list.length > 0}
+        suggestions={suggestions(list)}
+        items={(past ?? []).map((q) => ({
+          id: q.id as string,
+          question: q.question as string,
+          answer: q.answer as Part[],
+          createdAt: q.created_at as string,
+        }))}
+      />
     </main>
   );
 }

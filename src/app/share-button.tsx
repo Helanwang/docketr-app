@@ -102,7 +102,7 @@ export function ShareButton({ target }: { target: Target }) {
             </button>
           </div>
           <p className="muted share-hint">
-            Anyone with this link can see it until {link.until}. Turn it off anytime in <Link href="/shared" className="link">Shared links</Link>.
+            Anyone with this link can see it until {link.until}. Turn it off anytime in <Link href="/settings#shared" className="link">Settings</Link>.
           </p>
         </>
       )}

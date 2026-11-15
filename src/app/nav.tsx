@@ -9,19 +9,15 @@ const icons = {
   files: <path d="M3 6h6l2 2h10v11H3z" />,
   ask: <path d="M4 5h16v11H9l-5 4z" />,
   reminders: <><path d="M6 17v-6a6 6 0 0112 0v6l2 2H4z" /><path d="M10 21h4" /></>,
-  history: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
-  plan: <><rect x="3" y="6" width="18" height="12" /><path d="M3 10h18" /><path d="M7 15h4" /></>,
-  shared: <><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="18" cy="18" r="2.5" /><path d="M8.2 10.8l7.6-3.6M8.2 13.2l7.6 3.6" /></>,
+  settings: <><circle cx="12" cy="12" r="3" /><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8" /></>,
 };
 
 const TABS = [
   { href: "/", label: "Documents", icon: icons.documents, match: (p: string) => p === "/" || p.startsWith("/documents") },
   { href: "/files", label: "Files", icon: icons.files, match: (p: string) => p.startsWith("/files") },
-  { href: "/ask", label: "Ask", icon: icons.ask, match: (p: string) => p.startsWith("/ask") },
+  { href: "/ask", label: "Ask", icon: icons.ask, match: (p: string) => p.startsWith("/ask") || p.startsWith("/history") },
   { href: "/reminders", label: "Reminders", icon: icons.reminders, match: (p: string) => p.startsWith("/reminders") },
-  { href: "/history", label: "History", icon: icons.history, match: (p: string) => p.startsWith("/history") },
-  { href: "/shared", label: "Shared", icon: icons.shared, match: (p: string) => p.startsWith("/shared") },
-  { href: "/plan", label: "Plan", icon: icons.plan, match: (p: string) => p.startsWith("/plan") },
+  { href: "/settings", label: "Settings", icon: icons.settings, match: (p: string) => p.startsWith("/settings") || p.startsWith("/plan") || p.startsWith("/shared") },
 ];
 
 export function Nav() {

@@ -81,7 +81,7 @@ export default function Privacy() {
           <li>The <b>Delete this document</b> button on a document removes its details and its original file.</li>
           <li>The <b>Delete</b> button on a History item removes that question and answer.</li>
           <li>You can turn reminder emails off any time in the Reminders tab.</li>
-          <li>To delete your whole account and everything in it, message the person who invited you. A button for this is coming.</li>
+          <li>To delete your whole account and everything in it, use <b>Delete my account</b> in Settings. You can also download everything first.</li>
         </ul>
       </section>
 
