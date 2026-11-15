@@ -80,7 +80,7 @@ export function HistoryList({ items }: { items: HistoryItem[] }) {
       {shown.length === 0 && <p className="muted">{items.length === 0 ? "No questions yet. Ask one in the Ask tab." : "Nothing matches that search."}</p>}
 
       {shown.length > 0 && (
-        <div className="box histlist-box">
+        <div className="histlist-box">
           {SECTIONS.map((title) => {
             const rows = shown.filter((q) => section(q.createdAt) === title);
             if (rows.length === 0) return null;
@@ -90,7 +90,7 @@ export function HistoryList({ items }: { items: HistoryItem[] }) {
                 {rows.map((q) => {
                   const isOpen = open === q.id;
                   return (
-                    <div key={q.id} className={`histlist-item ${isOpen ? "open" : ""}`}>
+                    <div key={q.id} className={`box histlist-item ${isOpen ? "open" : ""}`}>
                       <button
                         type="button"
                         className="histlist-row"

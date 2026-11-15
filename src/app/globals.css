@@ -499,10 +499,12 @@ button.sources-num { border: none; cursor: pointer; padding: 0; }
 .histlist-body .answer-view { align-self: stretch; }
 @media (max-width: 560px) { .histlist-row { flex-direction: column; gap: 4px; } .histlist-meta { flex-direction: row; gap: 10px; align-items: center; } }
 
-/* History: an open question is its own card, clearly apart from the closed rows */
+/* History: each question in its own box (like before), with the bullet + preview inside */
+.histlist-box { padding: 0; display: flex; flex-direction: column; gap: 12px; font-family: var(--font-sans); }
+.histlist-section { display: flex; flex-direction: column; gap: 12px; }
+.histlist-section h3 { margin: 10px 0 0; }
+.histlist-item { padding: 4px 18px; border-top: 1.5px solid var(--line); }
+.histlist-section h3 + .histlist-item { border-top: 1.5px solid var(--line); }
 .histlist-toggle { font-size: 12px; color: var(--muted); }
-.histlist-item.open { margin: 12px -10px; padding: 0 10px 4px; border: 1.5px solid var(--ink); background: rgba(47, 91, 255, 0.05); box-shadow: 4px 4px 0 var(--blue); }
-.histlist-item.open + .histlist-item { border-top: none; }
-.histlist-item.open .histlist-row strong { font-size: 15px; }
 .histlist-item.open .histlist-toggle { color: var(--ink); font-weight: 600; }
 .histlist-item.open .histlist-body { border-top: 1px dashed rgba(11, 11, 11, 0.25); padding-top: 12px; }
