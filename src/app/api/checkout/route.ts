@@ -4,7 +4,7 @@
 
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { PLUS_PRICE, PLUS_YEARLY, findOrCreateCustomer, getPlan, stripe, stripeReady } from "@/lib/plan";
+import { PLUS_PRICE, PLUS_YEARLY, findOrCreateCustomer, getPlan, stripe, stripeReady, stripeTestMode } from "@/lib/plan";
 
 export const runtime = "nodejs";
 
@@ -44,12 +44,18 @@ export async function POST(request: Request) {
         },
       ],
       metadata: { user_id: auth.user.id },
+      // Managed Payments (Stripe as seller, handles sales tax) adds 3.5% per payment.
+      // Off for now (Helan, 2026-11-14); turn on later when selling in many places.
+      managed_payments: { enabled: false },
       success_url: `${origin}/plan?upgraded=1`,
       cancel_url: `${origin}/plan`,
     });
     return NextResponse.json({ url: session.url });
   } catch (e) {
-    console.error("Stripe checkout failed:", e instanceof Error ? e.message : e);
-    return NextResponse.json({ error: "Couldn't open checkout. Check the Stripe key in .env.local." }, { status: 502 });
+    const message = e instanceof Error ? e.message : String(e);
+    console.error("Stripe checkout failed:", message);
+    // In test mode, show Stripe's own reason so setup problems are easy to fix.
+    const detail = stripeTestMode() ? ` (Stripe: ${message})` : "";
+    return NextResponse.json({ error: `Couldn't open checkout.${detail}` }, { status: 502 });
   }
 }
