@@ -102,15 +102,6 @@ export function Ask({ hasDocs, suggestions }: { hasDocs: boolean; suggestions: s
 
   return (
     <section className={`chat ${empty ? "is-empty" : ""}`}>
-      {empty && (
-        <div className="chat-hello">
-          <h1>
-            Ask anything about <em>your papers.</em>
-          </h1>
-          <p className="sub">Every answer comes with the exact line it came from.</p>
-        </div>
-      )}
-
       {!empty && (
         <div className="chat-head">
           <span className="box-label">CONVERSATION</span>
