@@ -31,6 +31,9 @@ const Triage = z.object({
   documents: z
     .array(z.number().int())
     .describe("When not answering quickly: numbers of the documents that could contain the answer, most likely first. Empty only if none could."),
+  topic_missing: z
+    .boolean()
+    .describe("True only when no card mentions the question's topic at all (for example, a question about a deposit when no lease, receipt or deposit appears anywhere)."),
 });
 
 // One card per document: summary plus every saved detail with its number.
@@ -46,6 +49,7 @@ export type QuickPart = { text: string; sources: { docIndex: number; detailIndex
 export type TriageResult = {
   quick: QuickPart[] | null; // set when answered from saved details
   picked: number[]; // documents to open otherwise
+  topicMissing: boolean; // triage thinks no document is about this topic (double-checked by the Ask route)
   usage: Anthropic.Beta.BetaUsage;
 };
 
@@ -59,6 +63,8 @@ export async function triage(client: Anthropic, docs: PickableDoc[], question: s
 Choose ONE of two moves:
 
 1. Quick answer: ONLY when the question asks for one or two specific facts (a date, deadline, amount, ID number, name, address) and a saved detail states that fact directly and unambiguously. Write the answer as a short, natural sentence in normal capitalization, for example "Your Nevada interim card expired on February 9, 2026." or "Your UC Berkeley student ID is 3039758958." Split it into pieces so that each fact is its own piece with the detail number(s) that state it, and connecting words are pieces with no detail numbers. Answer only what was asked, no extra facts or advice. Never quick-answer questions that ask for a list ("which", "what are all"), a summary, a comparison, "what do I need to do", anything about what is missing, or anything the saved details only partly cover; and never when you are unsure. Leave documents empty.
+
+Also set topic_missing to true only when no card mentions the question's topic in any way; when unsure, set it to false.
 
 2. Open documents: otherwise, leave quick_answer empty and pick every document that could reasonably contain the answer, most likely first, at most ${MAX_PICKED}. When unsure whether a document is relevant, include it: missing the right document is much worse than opening an extra one. Return no documents only when none could possibly contain the answer.
 
@@ -78,7 +84,7 @@ Today's date is ${new Date().toISOString().slice(0, 10)}.`,
 
   const out = response.parsed_output;
   // If the triage step fails to answer, open every document rather than guessing.
-  if (!out) return { quick: null, picked: docs.map((_, i) => i).slice(0, MAX_PICKED), usage: response.usage };
+  if (!out) return { quick: null, picked: docs.map((_, i) => i).slice(0, MAX_PICKED), topicMissing: false, usage: response.usage };
 
   // A quick answer counts only if every fact piece points at real saved details that have a
   // source line (so the answer can show exactly where it came from); otherwise open documents.
@@ -99,13 +105,13 @@ Today's date is ${new Date().toISOString().slice(0, 10)}.`,
       if (sources.length) factCount++;
       parts.push({ text: p.text, sources });
     }
-    if (ok && factCount > 0) return { quick: parts, picked: [], usage: response.usage };
+    if (ok && factCount > 0) return { quick: parts, picked: [], topicMissing: false, usage: response.usage };
     // The quick answer didn't hold up and no documents were picked: open them all instead.
     if (out.documents.length === 0) {
-      return { quick: null, picked: docs.map((_, i) => i).slice(0, MAX_PICKED), usage: response.usage };
+      return { quick: null, picked: docs.map((_, i) => i).slice(0, MAX_PICKED), topicMissing: false, usage: response.usage };
     }
   }
 
   const valid = [...new Set(out.documents)].filter((i) => i >= 0 && i < docs.length).slice(0, MAX_PICKED);
-  return { quick: null, picked: valid, usage: response.usage };
+  return { quick: null, picked: valid, topicMissing: out.topic_missing, usage: response.usage };
 }

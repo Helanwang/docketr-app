@@ -100,6 +100,27 @@ function findSourcesForNumbers(
   return out;
 }
 
+// Words that don't say what a question is about.
+const QUESTION_WORDS = new Set(
+  "what when where which who whom whose how much many does did have has had was were are can could should would will my mine our your yours me tell show find give list any all there their document documents paper papers file files saved say says said due date amount number".split(" "),
+);
+
+// The free word search behind a "not found" answer: does any of the question's topic words
+// (or a close form of it: deposit/deposits) appear anywhere in the person's documents?
+// True if found, or if the question has no clear topic word (then don't shortcut).
+function topicAppears(question: string, docs: { title?: string; summary?: string; full_text?: string | null; details?: unknown }[]): boolean {
+  const words = [...keywords(question)].filter((w) => !QUESTION_WORDS.has(w) && !/^\d+$/.test(w));
+  if (words.length === 0) return true;
+  const haystack = docs
+    .map((d) => `${d.title ?? ""} ${d.summary ?? ""} ${d.full_text ?? ""} ${JSON.stringify(d.details ?? "")}`)
+    .join(" ")
+    .toLowerCase();
+  return words.some((w) => {
+    const stem = w.replace(/(ies|es|s|ed|ing)$/, "");
+    return haystack.includes(stem.length >= 4 ? stem : w);
+  });
+}
+
 function sharesKeyword(answerText: string, quote: string): boolean {
   const a = keywords(answerText);
   for (const w of keywords(quote)) if (a.has(w)) return true;
@@ -138,7 +159,17 @@ export async function POST(request: Request) {
 
     // Step 1 (triage, cheap model; see lib/pick-docs.ts): answer straight from saved details
     // when one plainly states the answer, otherwise pick which documents to open.
-    const { quick, picked, usage: pickUsage } = await triage(client, docs as PickableDoc[], question);
+    const { quick, picked, topicMissing, usage: pickUsage } = await triage(client, docs as PickableDoc[], question);
+
+    // Cheap "not found": the triage step says no document is about this topic AND a free word
+    // search finds none of the question's topic words anywhere in the documents.
+    if (!quick && topicMissing && !topicAppears(question, docs)) {
+      const parts = [{ text: "I couldn't find that in your saved documents.", sources: [] }];
+      if (isTest) return NextResponse.json({ parts, notFoundShortcut: true, pickUsage });
+      const { error: saveError } = await supabase.from("questions").insert({ question, answer: parts });
+      if (saveError) console.error("History save failed:", saveError.message);
+      return NextResponse.json({ parts });
+    }
 
     // Quick answer: sources are the exact lines saved at upload, so no expensive model runs.
     // Same safety filter as full answers: each source must share a real word or number with the
