@@ -66,7 +66,12 @@ Today's date is ${new Date().toISOString().slice(0, 10)}.`,
     messages: [
       {
         role: "user",
-        content: `Documents:\n\n${docs.map(card).join("\n\n")}\n\nQuestion: ${question}`,
+        content: [
+          // The cards don't change between questions, so they can be reused (prompt caching);
+          // the question comes after them so it doesn't break the reuse.
+          { type: "text", text: `Documents:\n\n${docs.map(card).join("\n\n")}`, cache_control: { type: "ephemeral" } },
+          { type: "text", text: `Question: ${question}` },
+        ],
       },
     ],
   });

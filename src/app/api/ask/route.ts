@@ -174,7 +174,10 @@ Sources: back each fact with the exact line from the document that states that f
         max_tokens: 4000,
         ...fallback,
         output_config: { effort: "medium" },
-        system: SYSTEM,
+        // The instructions are identical for every question, so Claude can reuse its reading of
+        // them for a few minutes at about 1/20 of the price (prompt caching). The documents differ
+        // per question, so they aren't marked: marking costs 25% extra on first use.
+        system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
         messages: [
           { role: "user", content: blocks },
           ...(reminder ? [{ role: "system" as const, content: reminder }] : []),
