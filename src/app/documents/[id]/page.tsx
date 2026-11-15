@@ -6,7 +6,7 @@ import { Header, type DetailItem } from "../../detail";
 import { KeyDetails } from "../../key-details";
 import { ShareButton } from "../../share-button";
 import { DeleteButton } from "./delete-button";
-import { downloadName } from "@/lib/organize";
+import { downloadName, splitArea } from "@/lib/organize";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +27,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
   const { data: download } = await supabase.storage
     .from("documents")
     .createSignedUrl(doc.file_path, 3600, { download: fileName });
-  const folder = (doc.folder_path as string[] | null) ?? null;
+  const folder = splitArea(doc.folder_path as string[] | null);
   const details = doc.details as DetailItem[];
   const isImage = doc.mime_type.startsWith("image/");
 

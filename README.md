@@ -69,7 +69,10 @@ You do these steps yourself. The free plan is enough.
 2. Left menu → **API Keys** → **Create API Key**. Name: `docketr-local`. Permission: **Sending access**. Copy it (starts with `re_`). It's only shown once.
 3. Add it to `.env.local` as a new line: `RESEND_API_KEY=re_...` then restart the app.
 4. Supabase → SQL Editor: run `supabase/update-6-reminders.sql` (adds the reminder settings and the "already sent" log).
-5. Open the **Reminders** tab and click **Send test email**.
+5. Supabase → SQL Editor: also run `supabase/update-12-deadline-status.sql` (adds Mark done and Snooze).
+6. Open the **Reminders** tab and click **Send test email**.
+
+Online, also set `NEXT_PUBLIC_APP_URL` to your real site address. The buttons in reminder emails use it, and without it they point at localhost.
 
 Later, when the app is online (Vercel), the daily job needs two more settings there: `SUPABASE_SERVICE_ROLE_KEY` (Supabase → Project Settings → API Keys → the secret key; server only, never in the browser) and `CRON_SECRET` (any long random string). `vercel.json` already schedules the job for 8-9am Pacific every day.
 

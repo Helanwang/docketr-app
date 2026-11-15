@@ -1,6 +1,6 @@
 "use client";
 
-// On/off switch for reminder emails, and a button that sends a test email now.
+// On/off switch for reminder emails, and a link that sends a test email now.
 import { useState } from "react";
 
 export function RemindersPanel({
@@ -47,25 +47,25 @@ export function RemindersPanel({
     setBusy(null);
   }
 
+  // One quiet line instead of a heavy settings box: status on the left, two text links on the right.
   return (
-    <div className="box rem-panel">
-      <span className="box-label">SETTINGS</span>
-      <div className="rem-row">
-        <span>
-          Email reminders: <b>{enabled ? "On" : "Off"}</b>
+    <div className="rem-bar">
+      <div className="rem-bar-row">
+        <span className="rem-status">
+          <i className={`rem-dot${enabled ? " on" : ""}`} aria-hidden />
+          Email reminders are <b>{enabled ? "on" : "off"}</b>
         </span>
-        <button type="button" onClick={toggle} disabled={disabled || busy !== null}>
-          {enabled ? "Turn off" : "Turn on"}
-        </button>
-      </div>
-      <div className="rem-row">
-        <span>
-          {resendReady ? "Send yourself a sample reminder to check it works." : "Email sending isn't connected yet (Resend). See README.md."}
+        <span className="rem-links">
+          <button type="button" className="link" onClick={toggle} disabled={disabled || busy !== null}>
+            {enabled ? "Turn off" : "Turn on"}
+          </button>
+          <span aria-hidden>·</span>
+          <button type="button" className="link" onClick={sendTest} disabled={!resendReady || busy !== null}>
+            {busy === "test" ? "Sending…" : "Send a test email"}
+          </button>
         </span>
-        <button type="button" onClick={sendTest} disabled={!resendReady || busy !== null}>
-          {busy === "test" ? "Sending…" : "Send test email"}
-        </button>
       </div>
+      {!resendReady && <p className="muted">Email sending isn&apos;t connected yet (Resend). See README.md.</p>}
       {msg && <p className="auth-msg">{msg}</p>}
       {err && <p className="auth-msg err">{err}</p>}
     </div>

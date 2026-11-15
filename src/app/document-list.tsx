@@ -1,7 +1,7 @@
 "use client";
 
 // "Your documents" on the Documents page: one clean list instead of a stack of boxes.
-//  - Filter chips by life area (All, ID & immigration, Money & taxes, …) with counts.
+//  - Filter chips by life area (All, ID, Immigration, Money, Taxes, …) with counts.
 //  - Date sections (Added today, yesterday, this week, earlier), no type labels (Helan, 2026-11-15).
 //  - Each row: name, one-liner, and the date and time it was added on the right.
 import { useMemo, useState } from "react";

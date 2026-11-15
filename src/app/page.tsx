@@ -7,6 +7,7 @@ import { Uploader } from "./uploader";
 import { PendingUploads } from "./pending-uploads";
 import { DocumentList, type ListDoc } from "./document-list";
 import { Footer } from "./footer";
+import { splitArea } from "@/lib/organize";
 
 export const dynamic = "force-dynamic";
 
@@ -80,7 +81,7 @@ export default async function Home() {
       line: d.one_liner || d.summary,
       type: d.document_type,
       createdAt: d.created_at,
-      area: d.folder_path?.[0] ?? null,
+      area: splitArea(d.folder_path ?? null)?.[0] ?? null,
       next: upcoming[0] ?? null,
       deadlines: deadlines.length,
     };

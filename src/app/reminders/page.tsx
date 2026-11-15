@@ -1,12 +1,11 @@
 // The Reminders tab: your upcoming deadlines, the on/off switch, and a test-email button.
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
-import { deadlinesOf, resendReady, today, whenText } from "@/lib/reminders";
+import { dedupeDeadlines, deadlinesOf, prettyDay, resendReady, statusMapOf, today, whenText, type Deadline } from "@/lib/reminders";
 import { Header } from "../detail";
 import { Footer } from "../footer";
-import { Quote } from "../quote";
 import { RemindersPanel } from "./panel";
+import { DeadlineCard, type CardItem } from "./deadline-card";
 
 export const dynamic = "force-dynamic";
 
@@ -18,9 +17,26 @@ export default async function RemindersPage() {
 
   const { data: docs } = await supabase.from("documents").select("id, title, display_name, details");
   const now = today();
-  const all = (docs ?? []).flatMap((d) => deadlinesOf(d, now)).sort((a, b) => a.daysLeft - b.daysLeft);
-  const upcoming = all.filter((d) => d.daysLeft >= 0);
-  const past = all.filter((d) => d.daysLeft < 0).reverse().slice(0, 5);
+  // No status table yet means update-12 hasn't been run: show everything as open, no buttons.
+  const { data: st, error: statusError } = await supabase.from("deadline_status").select("document_id, detail_key, status, snoozed_until");
+  const statuses = statusMapOf(statusError ? [] : st);
+  const all = dedupeDeadlines(
+    (docs ?? []).flatMap((d) => deadlinesOf(d, now, statuses)).sort((a, b) => a.daysLeft - b.daysLeft),
+  );
+
+  const card = (d: Deadline): CardItem => ({
+    docId: d.docId, index: d.index, docName: d.docName, label: d.label, value: d.value, amount: d.amount,
+    quote: d.quote, when: whenText(d.daysLeft), dateText: prettyDay(d.date), daysLeft: d.daysLeft,
+    status: d.status, snoozedUntil: d.snoozedUntil,
+  });
+  // Open deadlines that are overdue or due within a week need you now; the rest can wait.
+  const open = all.filter((d) => d.status === "open");
+  // Overdue by more than 2 weeks is old news: tucked away so it doesn't bury what's coming up.
+  const pastDue = open.filter((d) => d.daysLeft < -14);
+  const needsAction = open.filter((d) => d.daysLeft >= -14 && d.daysLeft <= 7);
+  const later = open.filter((d) => d.daysLeft > 7);
+  const snoozed = all.filter((d) => d.status === "snoozed");
+  const done = all.filter((d) => d.status === "done").slice(-10).reverse();
 
   // No profile row yet means reminders are on. An error means update-6 hasn't been run.
   const { data: profile, error: profileError } = await supabase
@@ -33,8 +49,8 @@ export default async function RemindersPage() {
     <main className="wrap">
       <Header email={auth.user.email} />
       <p className="sub">
-        Docketr emails you 7 days and 1 day before each deadline it found, at about 8am Pacific, with the
-        exact line from your document.
+        Docketr emails you 7 days and 1 day before each deadline it found, around 8–9am Pacific, with the
+        exact line from your document. Mark a deadline done and it stops reminding you.
       </p>
 
       {profileError && (
@@ -45,35 +61,57 @@ export default async function RemindersPage() {
 
       <RemindersPanel enabled={enabled} resendReady={resendReady()} disabled={Boolean(profileError)} />
 
-      <section className="results">
-        <span className="box-label">COMING UP ({upcoming.length})</span>
-        {upcoming.length === 0 && (
-          <p className="muted">No upcoming deadlines. Upload a document with a dated deadline and it shows up here.</p>
-        )}
-        {upcoming.map((d) => (
-          <Link key={`${d.docId}-${d.index}`} href={`/documents/${d.docId}`} className="box row">
-            <span className="box-label">
-              {whenText(d.daysLeft).toUpperCase()} · {d.date}
-            </span>
-            <strong>{d.label}: {d.value}</strong>
-            <span className="muted">{d.docName}</span>
-            <span className="source">↳ <Quote text={d.quote} /></span>
-          </Link>
-        ))}
+      {statusError && (
+        <div className="box error">
+          Done and Snooze aren&apos;t set up yet. Run supabase/update-12-deadline-status.sql in the Supabase SQL Editor.
+        </div>
+      )}
 
-        {past.length > 0 && (
-          <>
-            <span className="box-label" style={{ marginTop: 12 }}>RECENTLY PASSED</span>
-            {past.map((d) => (
-              <Link key={`${d.docId}-${d.index}`} href={`/documents/${d.docId}`} className="box row passed">
-                <span className="box-label">{whenText(d.daysLeft).toUpperCase()} · {d.date}</span>
-                <strong>{d.label}: {d.value}</strong>
-                <span className="muted">{d.docName}</span>
-              </Link>
+      {all.length === 0 && (
+        <p className="muted">No deadlines yet. Upload a document with a dated deadline and it shows up here.</p>
+      )}
+
+      {[
+        ["NEEDS ACTION", needsAction, "Nothing due in the next week."],
+        ["LATER", later, null],
+        ["SNOOZED", snoozed, null],
+        ["PAST DUE", pastDue, null],
+        ["DONE", done, null],
+      ].map(([title, list, empty]) => {
+        const items = list as Deadline[];
+        if (items.length === 0 && !(empty && all.length > 0)) return null;
+        const rows = (
+          <div className="histlist-section">
+            {items.length === 0 && <p className="muted">{empty as string}</p>}
+            {items.map((d) => (
+              <DeadlineCard key={`${d.docId}-${d.index}`} item={card(d)} canEdit={!statusError} />
             ))}
-          </>
-        )}
-      </section>
+          </div>
+        );
+        return (
+          <section className="results histlist" key={title as string}>
+            <div className="histlist-box">
+              {title === "PAST DUE" ? (
+                <details className="rem-fold">
+                  <summary>
+                    {title as string} ({items.length}) · more than 2 weeks overdue
+                  </summary>
+                  {rows}
+                </details>
+              ) : (
+                <>
+                  <div className="histlist-section">
+                    <h3>
+                      {title as string} ({items.length})
+                    </h3>
+                  </div>
+                  {rows}
+                </>
+              )}
+            </div>
+          </section>
+        );
+      })}
 
       <Footer />
     </main>

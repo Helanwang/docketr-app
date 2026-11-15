@@ -5,6 +5,8 @@ import { Header } from "../detail";
 import { Footer } from "../footer";
 import { FilesExplorer, type TreeDoc } from "../file-tree";
 import { OrganizeButton } from "../organize-button";
+import { AutoOrganize } from "../auto-organize";
+import { AREAS, splitArea } from "@/lib/organize";
 
 export const dynamic = "force-dynamic";
 
@@ -27,8 +29,12 @@ export default async function FilesPage() {
   const urlByPath = new Map((links ?? []).map((l) => [l.path, l.signedUrl]));
   const docs: TreeDoc[] = rows.map(({ file_path, ...r }) => ({
     ...r,
+    folder_path: splitArea(r.folder_path),
     url: urlByPath.get(file_path) ?? null,
   })) as TreeDoc[];
+  // Folders you made yourself (may be empty). No table yet means update-14 hasn't been run.
+  const { data: madeRows, error: foldersError } = await supabase.from("folders").select("path");
+  const made = foldersError ? [] : (madeRows ?? []).map((f) => f.path as string[]);
   const unfiled = docs.filter((d) => !d.folder_path).length;
 
   return (
@@ -36,11 +42,14 @@ export default async function FilesPage() {
       <Header email={auth.user.email} />
       <p className="sub">
         Docketr names every document and sorts it into folders by area, thing and year. You never have to
-        file anything yourself.
+        file anything yourself, but you can: drag a document onto a folder, or click it and choose Move to…. Double-click or right-click a folder to rename it.
       </p>
 
       <section className="results">
-        <span className="box-label">FILES ({docs.length})</span>
+        <div className="files-bar">
+          <span className="box-label">FILES ({docs.length})</span>
+          {!error && docs.length > 0 && <AutoOrganize count={docs.length} />}
+        </div>
         {error && (
           <div className="box error">
             Folders aren&apos;t set up yet. Run supabase/update-4-folders.sql in the Supabase SQL Editor.
@@ -50,7 +59,7 @@ export default async function FilesPage() {
         {!error && docs.length === 0 && (
           <p className="muted">Nothing here yet. Upload a document in the Documents tab and it will be filed automatically.</p>
         )}
-        {!error && docs.length > 0 && <FilesExplorer docs={docs} />}
+        {!error && docs.length > 0 && <FilesExplorer docs={docs} areas={[...AREAS]} made={made} foldersReady={!foldersError} />}
       </section>
 
       <Footer />

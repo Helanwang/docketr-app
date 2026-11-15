@@ -1,7 +1,7 @@
 // POST /api/reminders/test: emails the signed-in user a sample reminder right now.
 import { NextResponse } from "next/server";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
-import { addDays, buildEmail, deadlinesOf, sendEmail, today, type Deadline } from "@/lib/reminders";
+import { addDays, buildEmail, deadlinesOf, dedupeDeadlines, sendEmail, statusMapOf, today, type Deadline } from "@/lib/reminders";
 
 export const runtime = "nodejs";
 
@@ -13,7 +13,10 @@ export async function POST() {
 
   const { data: docs } = await supabase.from("documents").select("id, title, display_name, details");
   const now = today();
-  let items: Deadline[] = (docs ?? []).flatMap((d) => deadlinesOf(d, now)).filter((d) => d.daysLeft >= 0);
+  const { data: st } = await supabase.from("deadline_status").select("document_id, detail_key, status, snoozed_until");
+  const statuses = statusMapOf(st);
+  let items: Deadline[] = (docs ?? []).flatMap((d) => deadlinesOf(d, now, statuses)).filter((d) => d.status === "open").filter((d) => d.daysLeft >= 0);
+  items = dedupeDeadlines(items);
   items.sort((a, b) => a.daysLeft - b.daysLeft);
   items = items.slice(0, 3);
 
@@ -31,6 +34,9 @@ export async function POST() {
         date: addDays(now, 7),
         quote: "Tenant must give written notice at least sixty (60) days before the end of the term.",
         daysLeft: 7,
+        amount: null,
+        status: "open",
+        snoozedUntil: null,
       },
     ];
   }

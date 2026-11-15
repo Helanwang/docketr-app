@@ -12,10 +12,13 @@ export const AREAS = [
   "Home",
   "Car",
   "Health",
-  "Money & taxes",
+  "Money",
+  "Taxes",
   "Purchases & warranties",
-  "ID & immigration",
-  "Work & school",
+  "ID",
+  "Immigration",
+  "Work",
+  "School",
   "Other",
 ] as const;
 
@@ -39,6 +42,20 @@ export type Organized = z.infer<typeof OrganizeFields>;
 
 export const ORGANIZE_RULES = `Each document also gets a clean file name and a folder: area > topic > year. Reuse an existing folder name exactly when the document fits it (same apartment, same car), so related papers stay together. Create a new topic only when nothing fits.`;
 
+// Documents filed before the areas were split still say "ID & immigration", "Work & school" or
+// "Money & taxes". This shows them under the new areas (by their topic folder) without touching the
+// database. supabase/update-13-split-areas.sql makes the same change permanent; this is a no-op after.
+const SPLIT: Record<string, { to: string; topics: string[]; rest: string }> = {
+  "ID & immigration": { to: "Immigration", topics: ["Asylum application (I-589)", "Employment authorization (I-765)", "USCIS biometrics"], rest: "ID" },
+  "Work & school": { to: "Work", topics: ["Morgan Stanley internship"], rest: "School" },
+  "Money & taxes": { to: "Taxes", topics: ["Federal taxes"], rest: "Money" },
+};
+export function splitArea(path: string[] | null): string[] | null {
+  const rule = path && SPLIT[path[0]];
+  if (!path || !rule) return path;
+  return [rule.topics.includes(path[1]) ? rule.to : rule.rest, ...path.slice(1)];
+}
+
 export function toFolderPath(o: Organized): string[] {
   return [o.area, o.topic.trim() || "General", o.year.trim() || "Undated"];
 }
@@ -46,7 +63,10 @@ export function toFolderPath(o: Organized): string[] {
 // "Home / Apartment at 2420 Durant" lines, so Claude can reuse existing topics.
 export function topicsHint(paths: (string[] | null)[]): string {
   const seen = new Set<string>();
-  for (const p of paths) if (p && p.length >= 2) seen.add(`${p[0]} / ${p[1]}`);
+  for (const raw of paths) {
+    const p = splitArea(raw);
+    if (p && p.length >= 2) seen.add(`${p[0]} / ${p[1]}`);
+  }
   return seen.size ? `Existing folders (reuse the exact name when one fits):\n${[...seen].join("\n")}` : "No folders exist yet.";
 }
 

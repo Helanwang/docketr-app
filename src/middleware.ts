@@ -24,6 +24,7 @@ export async function middleware(request: NextRequest) {
   const onLogin = request.nextUrl.pathname === "/login";
   if (request.nextUrl.pathname === "/privacy") return response; // public page
   if (request.nextUrl.pathname.startsWith("/s/")) return response; // public share links
+  if (request.nextUrl.pathname === "/r/manage") return response; // email link page; checks its own signature
   if (!data.user && !onLogin) {
     return NextResponse.redirect(new URL("/login", request.url));
   }

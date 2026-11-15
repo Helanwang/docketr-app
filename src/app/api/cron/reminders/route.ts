@@ -4,7 +4,7 @@
 
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { buildEmail, deadlinesOf, sendEmail, tierFor, today, type Deadline } from "@/lib/reminders";
+import { buildEmail, dedupeDeadlines, deadlinesOf, sendEmail, statusMapOf, tierFor, today, type Deadline, type StatusRow } from "@/lib/reminders";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -21,23 +21,59 @@ export async function GET(request: Request) {
   if (!admin) return NextResponse.json({ error: "SUPABASE_SERVICE_ROLE_KEY isn't set." }, { status: 500 });
 
   const now = today();
-  const [{ data: docs }, { data: off }, { data: sent }] = await Promise.all([
-    admin.from("documents").select("id, user_id, title, display_name, details").limit(5000),
-    admin.from("profiles").select("user_id").eq("reminders_enabled", false),
-    admin.from("reminders_sent").select("document_id, detail_key, days_before"),
-  ]);
 
-  const optedOut = new Set((off ?? []).map((p) => p.user_id as string));
-  const already = new Set((sent ?? []).map((s) => `${s.document_id}:${s.detail_key}:${s.days_before}`));
+  // Supabase returns at most ~1000 rows per request, so read everything page by page. Reading
+  // only the first page would make the "already sent" list incomplete and re-send old reminders.
+  async function all<T>(table: string, columns: string, orderBy: string[]): Promise<T[]> {
+    const out: T[] = [];
+    for (let from = 0; ; from += 1000) {
+      let q = admin!.from(table).select(columns);
+      for (const col of orderBy) q = q.order(col); // a full, unique order keeps pages from overlapping
+      const { data, error } = await q.range(from, from + 999);
+      if (error) throw new Error(`${table}: ${error.message}`);
+      out.push(...((data ?? []) as T[]));
+      if (!data || data.length < 1000) return out;
+    }
+  }
 
-  // Group what's due today by user.
-  const byUser = new Map<string, { item: Deadline; tier: 1 | 7 }[]>();
-  for (const doc of docs ?? []) {
+  let docs: { id: string; user_id: string; title: string; display_name: string | null; details: unknown }[];
+  let off: { user_id: string }[];
+  let sent: { document_id: string; detail_key: string; days_before: number }[];
+  let statusRows: StatusRow[];
+  type Doc = (typeof docs)[number];
+  type Sent = (typeof sent)[number];
+  try {
+    [docs, off, sent, statusRows] = await Promise.all([
+      all<Doc>("documents", "id, user_id, title, display_name, details", ["id"]),
+      admin.from("profiles").select("user_id").eq("reminders_enabled", false).then((r) => (r.data ?? []) as { user_id: string }[]),
+      all<Sent>("reminders_sent", "document_id, detail_key, days_before", ["document_id", "detail_key", "days_before"]),
+      all<StatusRow>("deadline_status", "document_id, detail_key, status, snoozed_until", ["document_id", "detail_key"]).catch(() => [] as StatusRow[]), // table missing = update-12 not run yet
+    ]);
+  } catch (e) {
+    // Never send on partial data: a wrong "not sent yet" answer means a duplicate email.
+    console.error("Reminder job couldn't read its data:", e);
+    return NextResponse.json({ error: "Couldn't read the data. Nothing was sent." }, { status: 500 });
+  }
+
+  const optedOut = new Set(off.map((p) => p.user_id));
+  const already = new Set(sent.map((s) => `${s.document_id}:${s.detail_key}:${s.days_before}`));
+  const statuses = statusMapOf(statusRows);
+
+  // What's due today, per user. Done and snoozed deadlines are skipped. A duplicate upload of the
+  // same document is emailed once, but every copy is logged as sent.
+  type Due = { item: Deadline; tier: 1 | 7; copies: Deadline[] };
+  const byUser = new Map<string, Due[]>();
+  for (const doc of docs) {
     if (optedOut.has(doc.user_id)) continue;
-    for (const item of deadlinesOf(doc, now)) {
+    for (const item of deadlinesOf(doc, now, statuses)) {
+      if (item.status !== "open") continue;
       const tier = tierFor(item.daysLeft);
       if (!tier || already.has(`${item.docId}:${item.index}:${tier}`)) continue;
-      byUser.set(doc.user_id, [...(byUser.get(doc.user_id) ?? []), { item, tier }]);
+      const list = byUser.get(doc.user_id) ?? [];
+      const twin = list.find((d) => dedupeDeadlines([d.item, item]).length === 1 && d.tier === tier);
+      if (twin) twin.copies.push(item);
+      else list.push({ item, tier, copies: [item] });
+      byUser.set(doc.user_id, list);
     }
   }
 
@@ -55,7 +91,7 @@ export async function GET(request: Request) {
     }
     emails++;
     await admin.from("reminders_sent").upsert(
-      due.map((d) => ({ document_id: d.item.docId, detail_key: String(d.item.index), days_before: d.tier })),
+      due.flatMap((d) => d.copies.map((c) => ({ document_id: c.docId, detail_key: String(c.index), days_before: d.tier }))),
       { onConflict: "document_id,detail_key,days_before", ignoreDuplicates: true },
     );
   }
