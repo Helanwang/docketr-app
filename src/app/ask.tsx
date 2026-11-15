@@ -2,11 +2,7 @@
 
 // Ask box: type a question, get an answer with the exact source lines under it.
 import { useState } from "react";
-import Link from "next/link";
-import { Quote } from "./quote";
-
-type Source = { doc_id: string; title: string; quote: string };
-type Part = { text: string; sources: Source[] };
+import { AnswerView, type Part } from "./answer-view";
 
 const EXAMPLES = ["When is my next deadline?", "How much was my deposit?", "What do I need to do this month?"];
 
@@ -88,19 +84,7 @@ export function Ask({ hasDocs }: { hasDocs: boolean }) {
       {parts && (
         <div className="box answer">
           <span className="box-label">{asked.toUpperCase()}</span>
-          {parts.map((p, i) => (
-            <div key={i} className="answer-part">
-              <p>{p.text}</p>
-              {p.sources.map((s, j) => (
-                <div key={j} className="source">
-                  ↳ <Quote text={s.quote} /> ·{" "}
-                  <Link href={`/documents/${s.doc_id}`} className="link">
-                    {s.title}
-                  </Link>
-                </div>
-              ))}
-            </div>
-          ))}
+          <AnswerView parts={parts} id="ask" />
         </div>
       )}
     </section>

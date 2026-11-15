@@ -1,14 +1,12 @@
 // The History tab: every question you've asked, with the answer and its sources.
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
 import { Header } from "../detail";
 import { DeleteQuestion } from "./delete-question";
-import { Quote } from "../quote";
+import { AnswerView, type Part } from "../answer-view";
 
 export const dynamic = "force-dynamic";
 
-type Part = { text: string; sources: { doc_id: string; title: string; quote: string }[] };
 
 export default async function HistoryPage() {
   if (!supabaseConfigured) redirect("/");
@@ -44,17 +42,7 @@ export default async function HistoryPage() {
               </span>
             </summary>
             <div className="hist-body">
-              {(q.answer as Part[]).map((p, i) => (
-                <div key={i} className="answer-part">
-                  <p>{p.text}</p>
-                  {p.sources.map((s, j) => (
-                    <div key={j} className="source">
-                      ↳ <Quote text={s.quote} /> ·{" "}
-                      <Link href={`/documents/${s.doc_id}`} className="link">{s.title}</Link>
-                    </div>
-                  ))}
-                </div>
-              ))}
+              <AnswerView parts={q.answer as Part[]} id={`h${q.id}`} />
               <DeleteQuestion id={q.id} />
             </div>
           </details>
