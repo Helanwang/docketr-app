@@ -92,22 +92,32 @@ export async function POST(request: Request) {
     const { quick, picked, usage: pickUsage } = await triage(client, docs as PickableDoc[], question);
 
     // Quick answer: sources are the exact lines saved at upload, so no expensive model runs.
+    // Same safety filter as full answers: each source must share a real word or number with the
+    // piece it backs up. If any fact loses all its sources, the quick answer isn't trustworthy,
+    // so the question goes to the main model with every document instead.
+    let quickFailed = false;
     if (quick) {
       const parts = quick.map((p) => ({
         text: p.text,
+        isFact: p.sources.length > 0,
         sources: p.sources.flatMap(({ docIndex, detailIndex }) => {
           const d = docs[docIndex];
           const detail = (d.details as DetailRow[])[detailIndex];
-          return detail?.source_line ? [{ doc_id: d.id, title: d.title, quote: detail.source_line }] : [];
+          if (!detail?.source_line || !sharesKeyword(p.text, detail.source_line)) return [];
+          return [{ doc_id: d.id, title: d.title, quote: detail.source_line }];
         }),
       }));
-      if (isTest) return NextResponse.json({ parts, quick: true, pickUsage });
-      const { error: saveError } = await supabase.from("questions").insert({ question, answer: parts });
-      if (saveError) console.error("History save failed:", saveError.message);
-      return NextResponse.json({ parts });
+      if (parts.every((p) => !p.isFact || p.sources.length > 0)) {
+        const clean = parts.map(({ text, sources }) => ({ text, sources }));
+        if (isTest) return NextResponse.json({ parts: clean, quick: true, pickUsage });
+        const { error: saveError } = await supabase.from("questions").insert({ question, answer: clean });
+        if (saveError) console.error("History save failed:", saveError.message);
+        return NextResponse.json({ parts: clean });
+      }
+      quickFailed = true;
     }
 
-    const chosen = picked.map((i) => docs[i]);
+    const chosen = (quickFailed ? docs.map((_, i) => i).slice(0, 6) : picked).map((i) => docs[i]);
 
     // Nothing could contain the answer: say so without paying for the main model.
     if (chosen.length === 0) {
@@ -210,6 +220,7 @@ Sources: back each fact with the exact line from the document that states that f
         model: response.model,
         usage: response.usage,
         retried,
+        quickFailed,
         picked: chosen.map((d) => d.title),
         trimmed: keep.map((k, i) => (k ? `${k.length} of ${docLines[i].lines.length} lines` : "whole")),
         skimUsage,
