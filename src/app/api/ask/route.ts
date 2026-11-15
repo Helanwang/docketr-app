@@ -144,38 +144,65 @@ export async function POST(request: Request) {
     const fallback = model.startsWith("claude-haiku")
       ? {}
       : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const };
-    const response = await client.beta.messages.create({
-      model,
-      max_tokens: 4000,
-      ...fallback,
-      output_config: { effort: "medium" },
-      system: `You answer questions about one person's saved personal documents (leases, bills, receipts, letters, warranties). Answer only from the documents provided. Keep answers very short and easy to scan: start with a one-line direct answer, with no preamble, no restating the question, and no extra background. Answer only what was asked: don't add related facts the question didn't ask for. If the question genuinely needs more than one fact, put each fact on its own line as a short bullet ("- "), one fact per line. Only add a line if the person must act on something time-sensitive. Use plain words.
+    const SYSTEM = `You answer questions about one person's saved personal documents (leases, bills, receipts, letters, warranties). Answer only from the documents provided. Keep answers very short and easy to scan: start with a one-line direct answer, with no preamble, no restating the question, and no extra background. Answer only what was asked: don't add related facts the question didn't ask for. If the question genuinely needs more than one fact, put each fact on its own line as a short bullet ("- "), one fact per line. Only add a line if the person must act on something time-sensitive. Use plain words.
 
-Sources: back each fact with the exact line from the document that states that fact's value (for "which college am I in", the line naming the school and college; for "how much was my deposit", the line with the amount). Never cite a page title, header, timestamp, label, or nearby line in place of the line that actually contains the answer. The direct answer on the first line must always have its own source attached to that sentence itself. Every separate fact or value in the answer needs its own source, even inside one sentence: "You're at UC Berkeley, in the College of Letters & Science" states two facts (the school and the college), so cite the line naming the school right after "UC Berkeley" and the line naming the college right after "College of Letters & Science". Never leave a name, date, amount, or number in the answer without a source. Never repeat the answer as a second list of raw document lines just to attach sources; if the question has one answer, the whole reply is that one cited sentence. Don't say where the information came from in the answer text (no "this is based on your..."); the sources already show that. Write the answer as a natural sentence in normal capitalization (for example "You're at UC Berkeley, in the College of Letters & Science."), not by pasting the document's raw wording, labels, or ALL-CAPS text into the sentence. If the documents don't contain the answer, say so clearly and don't guess. When a date is relative (like "within 30 days"), say what it is relative to. Today's date is ${new Date().toISOString().slice(0, 10)}.`,
-      messages: [{ role: "user", content: blocks }],
-    });
+Sources: back each fact with the exact line from the document that states that fact's value (for "which college am I in", the line naming the school and college; for "how much was my deposit", the line with the amount). Never cite a page title, header, timestamp, label, or nearby line in place of the line that actually contains the answer. The direct answer on the first line must always have its own source attached to that sentence itself. Every separate fact or value in the answer needs its own source, even inside one sentence: "You're at UC Berkeley, in the College of Letters & Science" states two facts (the school and the college), so cite the line naming the school right after "UC Berkeley" and the line naming the college right after "College of Letters & Science". Never leave a name, date, amount, or number in the answer without a source. Never repeat the answer as a second list of raw document lines just to attach sources; if the question has one answer, the whole reply is that one cited sentence. Don't say where the information came from in the answer text (no "this is based on your..."); the sources already show that. Write the answer as a natural sentence in normal capitalization (for example "You're at UC Berkeley, in the College of Letters & Science."), not by pasting the document's raw wording, labels, or ALL-CAPS text into the sentence. If the documents don't contain the answer, say so clearly and don't guess. When a date is relative (like "within 30 days"), say what it is relative to. Today's date is ${new Date().toISOString().slice(0, 10)}.`;
 
-    if (response.stop_reason === "refusal") return fail("Claude declined to answer that.", 400);
-
-    // Turn Claude's answer into pieces of text, each with the passages it came from.
+    // One answer from the main model, turned into pieces of text with the passages they came from.
     // Safety filter: a source must share at least one real word or number with the text it's
     // attached to. That drops "random" quotes (a header or a nearby line) that don't show the answer.
-    const parts = response.content.flatMap((block) => {
-      if (block.type !== "text") return [];
-      const sources = (block.citations ?? []).flatMap((c) => {
-        if (c.type !== "char_location" && c.type !== "content_block_location") return [];
-        const doc = chosen[c.document_index];
-        if (!doc || !sharesKeyword(block.text, c.cited_text)) return [];
-        return [{ doc_id: doc.id, title: doc.title, quote: c.cited_text }];
+    const answerOnce = async (reminder?: string) => {
+      const response = await client.beta.messages.create({
+        model,
+        max_tokens: 4000,
+        ...fallback,
+        output_config: { effort: "medium" },
+        system: SYSTEM,
+        messages: [
+          { role: "user", content: blocks },
+          ...(reminder ? [{ role: "system" as const, content: reminder }] : []),
+        ],
       });
-      return [{ text: block.text, sources }];
-    });
+      const parts = response.content.flatMap((block) => {
+        if (block.type !== "text") return [];
+        const sources = (block.citations ?? []).flatMap((c) => {
+          if (c.type !== "char_location" && c.type !== "content_block_location") return [];
+          const doc = chosen[c.document_index];
+          if (!doc || !sharesKeyword(block.text, c.cited_text)) return [];
+          return [{ doc_id: doc.id, title: doc.title, quote: c.cited_text }];
+        });
+        return [{ text: block.text, sources }];
+      });
+      return { response, parts };
+    };
+
+    let { response, parts } = await answerOnce();
+    if (response.stop_reason === "refusal") return fail("Claude declined to answer that.", 400);
+
+    // Retry once if the answer came back with no sources at all (and isn't a "couldn't find it"),
+    // because an answer people can't check against their documents isn't good enough.
+    let retried = false;
+    // (Test-only: `test_force_retry` pretends the first answer had no sources, to check the retry.)
+    const noSources = parts.every((p) => p.sources.length === 0) || (Boolean(testModel) && body?.test_force_retry === true);
+    const notFound = /couldn.t find|can.t find|could not find|don.t (?:mention|contain|show|include)|doesn.t (?:mention|contain|show|include)|no (?:mention|record)|not (?:mentioned|in your)/i.test(
+      parts.map((p) => p.text).join(" "),
+    );
+    if (noSources && !notFound) {
+      retried = true;
+      const second = await answerOnce(
+        "Your previous answer had no sources. Answer again, and attach a citation from the documents to every fact.",
+      );
+      if (second.response.stop_reason !== "refusal" && second.parts.some((p) => p.sources.length > 0)) {
+        ({ response, parts } = second);
+      }
+    }
 
     if (testModel) {
       return NextResponse.json({
         parts,
         model: response.model,
         usage: response.usage,
+        retried,
         picked: chosen.map((d) => d.title),
         pickUsage,
       });
