@@ -360,3 +360,29 @@ button.sources-num { border: none; cursor: pointer; padding: 0; }
 .check-pop-wait { height: 200px; display: flex; align-items: center; justify-content: center; }
 .check-pop-image { display: block; width: 100%; }
 .check-pop-foot { padding: 8px 14px; font-family: var(--font-sans); font-size: 11px; color: var(--muted); border-top: 1px dashed rgba(11, 11, 11, 0.3); }
+
+/* --- document page: key details, one font, key facts on top --- */
+.kd-glance { box-shadow: 4px 4px 0 var(--blue); }
+.kd-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.kd-tile { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1.5px solid var(--line); background: var(--bg); font-family: var(--font-sans); }
+.kd-tile.is-deadline { border-color: var(--ink); }
+.kd-tile-label { font-size: 12px; color: var(--muted); line-height: 1.35; }
+.kd-tile-value { font-size: 19px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.kd-when { display: inline-block; margin-top: 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.kd-when.soon { color: var(--blue); }
+.kd-when.later { color: var(--ink); }
+.kd-when.past { color: var(--muted); }
+.kd-value .kd-when { margin: 0 0 0 8px; }
+.kd-all { font-family: var(--font-sans); }
+.kd-group + .kd-group { margin-top: 18px; }
+.kd-group h3 { font-size: 13px; font-weight: 600; margin: 0 0 4px; }
+.kd-row { display: grid; grid-template-columns: minmax(120px, 2fr) 3fr; gap: 12px; padding: 9px 0; border-top: 1px solid rgba(11, 11, 11, 0.1); }
+.kd-label { font-size: 13px; color: var(--muted); line-height: 1.45; }
+.kd-right { min-width: 0; }
+.kd-value { font-size: 14px; font-weight: 500; line-height: 1.45; overflow-wrap: anywhere; }
+.kd-source { margin-top: 2px; }
+.kd-source summary { list-style: none; cursor: pointer; font-size: 11px; color: var(--muted); text-decoration: underline; display: inline; }
+.kd-source summary::-webkit-details-marker { display: none; }
+.kd-source[open] summary { color: var(--blue); }
+.kd-source q { display: block; margin-top: 4px; padding-left: 10px; border-left: 2px solid var(--blue); font-family: var(--font-mono); font-size: 12px; color: var(--muted); quotes: "“" "”"; overflow-wrap: anywhere; }
+@media (max-width: 560px) { .kd-row { grid-template-columns: 1fr; gap: 2px; } }

@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { Detail, Header, type DetailItem } from "../../detail";
+import { Header, type DetailItem } from "../../detail";
+import { KeyDetails } from "../../key-details";
 import { DeleteButton } from "./delete-button";
 import { downloadName } from "@/lib/organize";
 
@@ -27,8 +28,6 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
     .createSignedUrl(doc.file_path, 3600, { download: fileName });
   const folder = (doc.folder_path as string[] | null) ?? null;
   const details = doc.details as DetailItem[];
-  const deadlines = details.filter((d) => d.kind === "deadline");
-  const others = details.filter((d) => d.kind !== "deadline");
   const isImage = doc.mime_type.startsWith("image/");
 
   return (
@@ -51,18 +50,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
           )}
         </div>
 
-        {deadlines.length > 0 && (
-          <div className="box">
-            <span className="box-label">COMING UP</span>
-            {deadlines.map((d, i) => <Detail key={i} d={d} />)}
-          </div>
-        )}
-
-        <div className="box">
-          <span className="box-label">KEY DETAILS</span>
-          {others.length === 0 && <p className="muted">No other details found.</p>}
-          {others.map((d, i) => <Detail key={i} d={d} />)}
-        </div>
+        <KeyDetails details={details} />
 
         <div className="actions">
           {download?.signedUrl && (
