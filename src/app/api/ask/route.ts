@@ -352,7 +352,7 @@ Sources: back each fact with the exact line from the document that states that f
     let retried = false;
     let backupUsage: typeof firstUsage | null = null;
     const unsourcedNumbers = (list: typeof parts) => list.some((p) => p.sources.length === 0 && numberTokens(p.text).length > 0);
-    const leaked = /\blet me (?!know\b)\w+|required (?:natural )?form|as instructed|per the instructions|\bformat (?:that|this) properly/i.test(
+    const leaked = /\blet me (?!know\b)\w+|required (?:natural )?form|as instructed|per the instructions|\bformat (?:that|this) properly|\brewrit(?:e|ing) (?:to|this|that|it)\b|style rules|\bto match the (?:style|format|rules)\b|\bhere(?:'s| is) (?:the|a) (?:rewritten|revised|corrected) (?:version|answer)\b/i.test(
       parts.map((p) => p.text).join(" "),
     );
     // (Test-only: `test_force_retry` forces the paid backup, to check it.)
