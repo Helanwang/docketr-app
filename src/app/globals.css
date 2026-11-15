@@ -383,7 +383,7 @@ button.sources-num { border: none; cursor: pointer; padding: 0; }
 .kd-source { margin-top: 2px; }
 .kd-source summary { list-style: none; cursor: pointer; font-size: 11px; color: var(--muted); text-decoration: underline; display: inline; }
 .kd-source summary::-webkit-details-marker { display: none; }
-.kd-source[open] summary { color: var(--blue); }
+.kd-source[open] summary { color: var(--ink); }
 .kd-source q { display: block; margin-top: 4px; padding-left: 10px; border-left: 2px solid var(--blue); font-family: var(--font-mono); font-size: 12px; color: var(--muted); quotes: "“" "”"; overflow-wrap: anywhere; }
 @media (max-width: 560px) { .kd-row { grid-template-columns: 1fr; gap: 2px; } }
 
@@ -391,4 +391,3 @@ button.sources-num { border: none; cursor: pointer; padding: 0; }
 .kd { display: flex; flex-direction: column; gap: 20px; }
 .kd-label, .kd-tile-label { position: relative; padding-left: 15px; }
 .kd-label::before, .kd-tile-label::before { content: ""; position: absolute; left: 0; top: 0.5em; width: 7px; height: 7px; background: var(--blue); }
-.kd-source summary { color: var(--blue); }
