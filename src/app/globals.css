@@ -540,8 +540,7 @@ button.sources-num { border: none; cursor: pointer; padding: 0; }
 .chat-suggestions { transition: opacity 250ms ease; }
 .chat-suggestions.fading { opacity: 0; }
 
-/* No dashed lines around answers at all (Helan, 2026-11-15): not between the question and the
-   answer, and not above SOURCES. Spacing keeps the sections apart. */
+/* Like before the redesign (Helan, 2026-11-15): no line between the question and the answer;
+   the thin dashed line above SOURCES stays. */
 .chat-turn .answer-view, .chat-live { border-top: none; padding-top: 2px; }
 .histlist-item.open .histlist-body { border-top: none; padding-top: 2px; }
-.sources { border-top: none; padding-top: 6px; }
