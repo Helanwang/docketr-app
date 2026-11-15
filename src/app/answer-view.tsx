@@ -4,13 +4,58 @@
 // that came from a document, then a numbered Sources list underneath.
 // Used by the Ask tab and the History tab. Takes the same "parts" saved in History,
 // so old answers show the new way too.
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Quote } from "./quote";
+import { SourcePreview, type PreviewTarget } from "./source-preview";
 
 export type Source = { doc_id: string; title: string; quote: string };
 export type Part = { text: string; sources: Source[] };
 
 export function AnswerView({ parts, id = "a" }: { parts: Part[]; id?: string }) {
+  // Hover preview of a source (see source-preview.tsx). Small delays so it doesn't flicker
+  // while the mouse moves from a number to the panel.
+  const [preview, setPreview] = useState<(PreviewTarget & { n: number }) | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cancel = () => clearTimeout(timer.current);
+  const show = (n: number, el: HTMLElement) => {
+    cancel();
+    const s = list[n - 1];
+    const rect = el.getBoundingClientRect();
+    timer.current = setTimeout(() => setPreview({ n, docId: s.doc_id, quote: s.quote, rect }), 150);
+  };
+  const hide = () => {
+    cancel();
+    timer.current = setTimeout(() => setPreview(null), 250);
+  };
+  // Tap (phones): toggle instead of hover.
+  const toggle = (n: number, el: HTMLElement) => {
+    cancel();
+    if (preview?.n === n) setPreview(null);
+    else {
+      const s = list[n - 1];
+      setPreview({ n, docId: s.doc_id, quote: s.quote, rect: el.getBoundingClientRect() });
+    }
+  };
+  // Close on scroll or Escape, since the panel is pinned to where the number was.
+  useEffect(() => {
+    if (!preview) return;
+    const close = () => setPreview(null);
+    // Scrolling inside the panel (including its own jump to the highlight) doesn't count.
+    const onScroll = (e: Event) => {
+      if (e.target instanceof Element && e.target.closest(".src-preview")) return;
+      close();
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("scroll", onScroll, { passive: true, capture: true });
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("scroll", onScroll, { capture: true });
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [preview]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
   // Number each distinct quote once, in the order it first appears.
   const list: Source[] = [];
   const numberOf = (s: Source) => {
@@ -57,7 +102,14 @@ export function AnswerView({ parts, id = "a" }: { parts: Part[]; id?: string }) 
           <span key={i}>
             {pretty[i].map((c, k) => (c.bold ? <strong key={k}>{c.chunk}</strong> : <span key={k}>{c.chunk}</span>))}
             {marks[i].map((n) => (
-              <a key={n} href={`#${id}-src-${n}`} className="cite" title={list[n - 1].title}>
+              <a
+                key={n}
+                href={`#${id}-src-${n}`}
+                className={`cite ${preview?.n === n ? "on" : ""}`}
+                aria-label={`Source ${n}: ${list[n - 1].title}`}
+                onMouseEnter={(e) => show(n, e.currentTarget)}
+                onMouseLeave={hide}
+              >
                 {n}
               </a>
             ))}
@@ -69,8 +121,21 @@ export function AnswerView({ parts, id = "a" }: { parts: Part[]; id?: string }) 
         <ol className="sources" aria-label="Sources">
           <li className="sources-label">SOURCES</li>
           {list.map((s, i) => (
-            <li key={i} id={`${id}-src-${i + 1}`}>
-              <span className="sources-num">{i + 1}</span>
+            <li
+              key={i}
+              id={`${id}-src-${i + 1}`}
+              className={preview?.n === i + 1 ? "on" : ""}
+              onMouseEnter={(e) => show(i + 1, e.currentTarget)}
+              onMouseLeave={hide}
+            >
+              <button
+                type="button"
+                className="sources-num"
+                aria-label={`Preview source ${i + 1}`}
+                onClick={(e) => toggle(i + 1, e.currentTarget.parentElement as HTMLElement)}
+              >
+                {i + 1}
+              </button>
               <div>
                 <Link href={`/documents/${s.doc_id}`} className="sources-doc">
                   {s.title}
@@ -83,6 +148,8 @@ export function AnswerView({ parts, id = "a" }: { parts: Part[]; id?: string }) 
           ))}
         </ol>
       )}
+
+      {preview && <SourcePreview target={preview} onEnter={cancel} onLeave={hide} />}
     </div>
   );
 }
