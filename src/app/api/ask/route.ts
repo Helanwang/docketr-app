@@ -255,46 +255,55 @@ Sources: back each fact with the exact line from the document that states that f
     const firstUsage = response.usage;
     if (response.stop_reason === "refusal") return fail("Claude declined to answer that.", 400);
 
-    // Backup: re-ask Opus once when the first answer (a) has no sources at all and isn't a
-    // "couldn't find it", or (b) leaks the model's own working text ("Let me restate this…").
-    let retried = false;
-    let backupUsage: typeof firstUsage | null = null;
-    const allText = parts.map((p) => p.text).join(" ");
-    // (Test-only: `test_force_retry` pretends the first answer had no sources, to check the backup.)
-    const noSources = parts.every((p) => p.sources.length === 0) || (Boolean(testModel) && body?.test_force_retry === true);
-    const notFound = /couldn.t find|can.t find|could not find|don.t (?:mention|contain|show|include)|doesn.t (?:mention|contain|show|include)|no (?:mention|record)|not (?:mentioned|in your)/i.test(
-      allText,
-    );
-    const leaked = /\blet me (?:restate|rephrase|rewrite|re-?answer|try again|correct)|required (?:natural )?form|as instructed|per the instructions/i.test(allText);
-    if ((noSources && !notFound) || leaked) {
-      retried = true;
-      const second = await answerOnce(
-        BACKUP_MODEL,
-        noSources ? "Your previous answer had no sources. Answer again, and attach a citation from the documents to every fact." : undefined,
-      );
-      backupUsage = second.response.usage;
-      if (second.response.stop_reason !== "refusal" && (leaked || second.parts.some((p) => p.sources.length > 0))) {
-        ({ response, parts, raw } = second);
-      }
-    }
-
-    // Backup sources: any piece with an amount, date or ID but no source gets the document line
-    // that contains that exact number (Claude occasionally skips citations).
+    // Free backup sources: any piece with an amount, date or ID but no source gets the document
+    // line that contains that exact number (Claude occasionally skips citations).
     const sentLines = docLines.map((d, i) => ({
       id: chosen[i].id as string,
       title: d.title,
       lines: keep[i] ? keep[i]!.map((n) => d.lines[n]) : d.lines,
     }));
-    // (Test-only: `test_strip_sources` removes Claude's sources first, to check this backup.)
-    if (testModel && body?.test_strip_sources === true) parts = parts.map((p) => ({ ...p, sources: [] }));
     let backfilled = 0;
-    parts = parts.map((p, i, all) => {
-      if (p.sources.length > 0 || numberTokens(p.text).length === 0) return p;
-      const context = `${all[i - 1]?.text ?? ""} ${p.text}`; // e.g. "- Berkeley Loan (Summer): " + "$2,000"
-      const found = findSourcesForNumbers(p.text, context, sentLines);
-      backfilled += found.length;
-      return found.length ? { ...p, sources: found } : p;
-    });
+    const fillSources = (list: typeof parts) =>
+      list.map((p, i, all) => {
+        if (p.sources.length > 0 || numberTokens(p.text).length === 0) return p;
+        const context = `${all[i - 1]?.text ?? ""} ${p.text}`; // e.g. "- Berkeley Loan (Summer): " + "$2,000"
+        const found = findSourcesForNumbers(p.text, context, sentLines);
+        backfilled += found.length;
+        return found.length ? { ...p, sources: found } : p;
+      });
+    // (Test-only: `test_strip_sources` removes Claude's sources first, to check the free backup.)
+    if (testModel && body?.test_strip_sources === true) parts = parts.map((p) => ({ ...p, sources: [] }));
+    parts = fillSources(parts);
+
+    // Paid backup: re-ask Opus once, but only when it matters:
+    // (a) an amount, date or ID is still without a source after the free backup, or
+    // (b) the answer leaks the model's own working text ("Let me restate this…").
+    // Simple answers without such numbers ("You're taking 5 classes") are fine without a source.
+    let retried = false;
+    let backupUsage: typeof firstUsage | null = null;
+    const unsourcedNumbers = (list: typeof parts) => list.some((p) => p.sources.length === 0 && numberTokens(p.text).length > 0);
+    const leaked = /\blet me (?!know\b)\w+|required (?:natural )?form|as instructed|per the instructions|\bformat (?:that|this) properly/i.test(
+      parts.map((p) => p.text).join(" "),
+    );
+    // (Test-only: `test_force_retry` forces the paid backup, to check it.)
+    const forced = Boolean(testModel) && body?.test_force_retry === true;
+    if (unsourcedNumbers(parts) || leaked || forced) {
+      retried = true;
+      const second = await answerOnce(
+        BACKUP_MODEL,
+        leaked ? undefined : "Your previous answer left some amounts, dates or ID numbers without sources. Answer again, and attach a citation from the documents to every fact.",
+      );
+      backupUsage = second.response.usage;
+      if (second.response.stop_reason !== "refusal") {
+        const secondParts = fillSources(second.parts);
+        // Use Opus's answer if it fixed the problem (or the first one was broken).
+        if (leaked || forced || !unsourcedNumbers(secondParts)) {
+          response = second.response;
+          parts = secondParts;
+          raw = second.raw;
+        }
+      }
+    }
 
     if (testModel) {
       return NextResponse.json({
