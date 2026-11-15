@@ -6,6 +6,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { OrganizeFields, ORGANIZE_RULES } from "@/lib/organize";
+import { pdfText } from "@/lib/pdf-text";
 
 // The shape we ask Claude to fill in. Zod checks the answer matches it.
 export const DocumentDetailsSchema = z.object({
@@ -66,11 +67,14 @@ Find every important:
 For each detail, source_line must be copied exactly from the document, word for word, so the person can check it. Never invent or reword a source line. If something is unclear or unreadable, leave it out rather than guess.
 List deadlines first, then the rest in the order they appear. Today's date is ${new Date().toISOString().slice(0, 10)}; use it only to resolve dates written without a year.`;
 
+export type Extracted = { details: DocumentDetails; usage: Anthropic.Beta.BetaUsage; mode: "read-file" | "pdf-text" };
+
+// Path A (photos and scanned PDFs): Claude reads the file itself and types up the full text.
 export async function extractDetails(
   fileBase64: string,
   mediaType: SupportedType,
   existingFolders = "",
-): Promise<DocumentDetails> {
+): Promise<Extracted> {
   const client = new Anthropic(); // reads ANTHROPIC_API_KEY from .env.local
 
   const fileBlock: Anthropic.Beta.BetaContentBlockParam =
@@ -103,5 +107,61 @@ export async function extractDetails(
   if (response.stop_reason === "max_tokens" || !response.parsed_output) {
     throw new Error("Claude couldn't finish reading this document. Try a clearer photo or a shorter file.");
   }
-  return response.parsed_output;
+  return { details: response.parsed_output, usage: response.usage, mode: "read-file" };
+}
+
+// The same fields minus full_text: for text PDFs we already have the full text for free.
+const DetailsOnlySchema = DocumentDetailsSchema.omit({ full_text: true });
+
+// Path B (PDFs that carry their own text): the text is pulled out for free (lib/pdf-text.ts),
+// and Claude only reads it and writes the short list of details. Writing out a whole document
+// word for word was the most expensive part of an upload; this skips it.
+export async function extractDetailsFromText(text: string, existingFolders = ""): Promise<Extracted> {
+  const client = new Anthropic();
+  const response = await client.beta.messages.parse({
+    model: "claude-opus-5-5",
+    max_tokens: 16000,
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    output_config: {
+      effort: "medium",
+      format: betaZodOutputFormat(DetailsOnlySchema),
+    },
+    system: `${INSTRUCTIONS}\n\nThe document below is the text copied out of a PDF, one printed line per line (values typed into form boxes are included on their line). Every source_line must be copied exactly from this text.\n\n${ORGANIZE_RULES}\n${existingFolders}`,
+    messages: [
+      {
+        role: "user",
+        content: [
+          { type: "document", source: { type: "text", media_type: "text/plain", data: text }, title: "Document text" },
+          { type: "text", text: "Pull out the key details from this document." },
+        ],
+      },
+    ],
+  });
+  if (response.stop_reason === "refusal") throw new Error("Claude declined to read this document.");
+  if (response.stop_reason === "max_tokens" || !response.parsed_output) {
+    throw new Error("Claude couldn't finish reading this document. Try a shorter file.");
+  }
+  return { details: { ...response.parsed_output, full_text: text }, usage: response.usage, mode: "pdf-text" };
+}
+
+// Picks the cheapest path that works: PDFs with their own text use Path B (free text copy +
+// short details); photos and scanned PDFs use Path A (Claude reads the file).
+// `prefer: "read-file"` forces Path A (used only to compare the two in testing).
+export async function readDocument(
+  bytes: Buffer,
+  mediaType: SupportedType,
+  existingFolders = "",
+  prefer: "auto" | "read-file" = "auto",
+): Promise<Extracted> {
+  if (mediaType === "application/pdf" && prefer === "auto") {
+    try {
+      const pdf = await pdfText(new Uint8Array(bytes));
+      if (pdf.hasText) return await extractDetailsFromText(pdf.text, existingFolders);
+    } catch (e) {
+      // A PDF that pdf.js can't open still goes to Claude below.
+      console.error("PDF text copy failed:", e instanceof Error ? e.message : e);
+    }
+  }
+  return extractDetails(bytes.toString("base64"), mediaType, existingFolders);
 }

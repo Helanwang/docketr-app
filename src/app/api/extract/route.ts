@@ -4,7 +4,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
-import { extractDetails, SUPPORTED_TYPES, type SupportedType } from "@/lib/extract";
+import { readDocument, SUPPORTED_TYPES, type SupportedType } from "@/lib/extract";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
 import { toFolderPath, topicsHint } from "@/lib/organize";
 import { FREE_LIMIT, getPlan } from "@/lib/plan";
@@ -48,20 +48,21 @@ export async function POST(request: Request) {
     }
   }
 
-  const base64 = Buffer.from(await file.arrayBuffer()).toString("base64");
+  const bytes = Buffer.from(await file.arrayBuffer());
 
   try {
     // Existing folders, so related papers get filed together (same apartment, same car).
     const { data: existing } = await supabase.from("documents").select("folder_path");
     const hint = topicsHint((existing ?? []).map((r) => r.folder_path as string[] | null));
-    const details = await extractDetails(base64, file.type as SupportedType, hint);
+    // Text PDFs: free text copy + short details. Photos and scans: Claude reads the file.
+    const { details } = await readDocument(bytes, file.type as SupportedType, hint);
 
     // Each user's files live in their own folder: <user id>/<random id>-<name>
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80);
     const filePath = `${auth.user.id}/${crypto.randomUUID()}-${safeName}`;
     const { error: uploadError } = await supabase.storage
       .from("documents")
-      .upload(filePath, Buffer.from(base64, "base64"), { contentType: file.type });
+      .upload(filePath, bytes, { contentType: file.type });
     if (uploadError) {
       console.error("Storage upload failed:", uploadError.message);
       return fail("Claude read it, but saving the file failed. Check the Supabase setup in README.md.", 500);
