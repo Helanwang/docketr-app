@@ -431,15 +431,15 @@ button.sources-num { border: none; cursor: pointer; padding: 0; }
 .delete-confirm { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1.5px solid #b3261e; font-family: var(--font-sans); font-size: 14px; }
 .delete-confirm-actions { display: flex; align-items: center; gap: 14px; }
 
-/* --- upload status in the sidebar (every tab; never covers the page) --- */
-.side-upload { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1.5px solid var(--line); background: var(--card); font-family: var(--font-sans); font-size: 13px; }
-.side-upload-line { display: flex; align-items: center; gap: 8px; color: var(--ink); text-decoration: none; font-weight: 500; }
+/* --- upload status in the sidebar: small and stacked, lined up with the menu --- */
+.side-upload { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 2px 14px; font-family: var(--font-sans); font-size: 12px; line-height: 1.35; }
+.side-upload-line { display: flex; align-items: center; gap: 7px; color: var(--ink); text-decoration: none; font-weight: 500; }
 a.side-upload-line:hover { text-decoration: underline; }
 .side-upload-line.is-failed { color: #b3261e; }
-.side-upload-line .blink { flex: 0 0 8px; }
-.side-upload-bar { height: 4px; background: rgba(11, 11, 11, 0.1); }
+.side-upload-line .blink, .dot-done, .dot-failed { flex: 0 0 6px; width: 6px; height: 6px; }
+.dot-done { background: var(--blue); }
+.dot-failed { background: #b3261e; }
+.side-upload-bar { align-self: stretch; height: 2px; background: rgba(11, 11, 11, 0.1); margin-left: 13px; }
 .side-upload-bar div { height: 100%; background: var(--blue); transition: width 300ms steps(4); }
-.side-upload-clear { align-self: flex-start; font-size: 12px; }
-.dot-done { flex: 0 0 8px; height: 8px; background: var(--blue); }
-.dot-failed { flex: 0 0 8px; height: 8px; background: #b3261e; }
-@media (max-width: 899px) { .side-upload { order: 4; width: 100%; margin-bottom: 8px; } }
+.side-upload-clear { font-size: 11px; margin-left: 13px; color: var(--muted); }
+@media (max-width: 899px) { .side-upload { order: 4; width: 100%; padding: 0 4px 8px; } }
