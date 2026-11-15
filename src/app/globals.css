@@ -386,3 +386,9 @@ button.sources-num { border: none; cursor: pointer; padding: 0; }
 .kd-source[open] summary { color: var(--blue); }
 .kd-source q { display: block; margin-top: 4px; padding-left: 10px; border-left: 2px solid var(--blue); font-family: var(--font-mono); font-size: 12px; color: var(--muted); quotes: "“" "”"; overflow-wrap: anywhere; }
 @media (max-width: 560px) { .kd-row { grid-template-columns: 1fr; gap: 2px; } }
+
+/* --- document page: blue square bullets (text stays black; matches the pixel logo) --- */
+.kd { display: flex; flex-direction: column; gap: 20px; }
+.kd-label, .kd-tile-label { position: relative; padding-left: 15px; }
+.kd-label::before, .kd-tile-label::before { content: ""; position: absolute; left: 0; top: 0.5em; width: 7px; height: 7px; background: var(--blue); }
+.kd-source summary { color: var(--blue); }

@@ -95,7 +95,7 @@ export function KeyDetails({ details }: { details: DetailItem[] }) {
   const key = pickKeyFacts(details);
 
   return (
-    <>
+    <div className="kd">
       {key.length > 0 && (
         <div className="box kd-glance">
           <span className="box-label">AT A GLANCE</span>
@@ -141,6 +141,6 @@ export function KeyDetails({ details }: { details: DetailItem[] }) {
           );
         })}
       </div>
-    </>
+    </div>
   );
 }
