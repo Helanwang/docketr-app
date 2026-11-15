@@ -47,17 +47,36 @@ export async function POST() {
         await markFailed(row.id, "Claude couldn't read this file. Try uploading it again.");
         continue;
       }
+      // Claim the file first: two checks running at once (two open tabs, or a tab plus the
+      // scheduled job) must not both save it. Only the check whose delete removes the row saves.
+      const { data: claimed } = await supabase
+        .from("pending_uploads")
+        .delete()
+        .eq("id", row.id)
+        .eq("status", "reading")
+        .select("id");
+      if (!claimed?.length) continue; // another check already took it
+      const putBackAsFailed = async (message: string) => {
+        failed++;
+        await supabase.from("pending_uploads").insert({
+          id: row.id,
+          file_path: row.file_path,
+          file_name: row.file_name,
+          mime_type: row.mime_type,
+          batch_id: batchId,
+          mode: row.mode,
+          full_text: row.full_text,
+          status: "failed",
+          error: message,
+        });
+      };
       try {
         const details = parseBatchRead(result.result.message, row.mode, row.full_text);
         const saved = await saveDocument(supabase, { filePath: row.file_path, fileName: row.file_name, mimeType: row.mime_type }, details);
-        if ("error" in saved) {
-          await markFailed(row.id, "Read, but saving failed. Try again.");
-          continue;
-        }
-        await supabase.from("pending_uploads").delete().eq("id", row.id);
-        filed++;
+        if ("error" in saved) await putBackAsFailed("Read, but saving failed. Try again.");
+        else filed++;
       } catch {
-        await markFailed(row.id, "Claude couldn't finish reading this file. Try uploading it again.");
+        await putBackAsFailed("Claude couldn't finish reading this file. Try uploading it again.");
       }
     }
     // Anything in this batch with no result at all.
