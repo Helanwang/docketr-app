@@ -108,6 +108,7 @@ export function HistoryList({ items }: { items: HistoryItem[] }) {
                               {q.sources} source{q.sources > 1 ? "s" : ""}
                             </span>
                           )}
+                          <span className="histlist-toggle">{isOpen ? "Close ▴" : "▾"}</span>
                         </span>
                       </button>
                       {isOpen && (
