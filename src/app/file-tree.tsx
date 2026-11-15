@@ -151,11 +151,6 @@ export function FilesExplorer({ docs }: { docs: TreeDoc[] }) {
             </div>
 
             <div className="preview-foot">
-              {deadlines.map((d, i) => (
-                <span key={i} className="kind kind-deadline">
-                  {d.label}: {d.value}
-                </span>
-              ))}
               <Link href={`/documents/${active.id}`} className="btn">
                 Open details →
               </Link>
