@@ -5,6 +5,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
+import { pickDocs, type PickableDoc } from "@/lib/pick-docs";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -75,31 +76,45 @@ export async function POST(request: Request) {
   // RLS guarantees this only returns the signed-in user's own documents.
   const { data: docs, error } = await supabase
     .from("documents")
-    .select("id, title, summary, details, full_text, created_at")
+    .select("id, title, document_type, summary, details, full_text, created_at")
     .order("created_at", { ascending: false })
     .limit(MAX_DOCS);
   if (error) return fail("Couldn't load your documents.", 500);
   if (!docs || docs.length === 0) return fail("You haven't saved any documents yet. Upload one first.", 400);
 
-  // One text document per saved paper. Older uploads have no full text,
-  // so for those we fall back to the lines we extracted earlier.
-  const blocks: Anthropic.Beta.BetaContentBlockParam[] = docs.map((d) => {
-    const fallback = [
-      d.title,
-      d.summary,
-      ...(d.details as DetailRow[]).map((x) => x.source_line),
-    ].join("\n");
-    return {
-      type: "document",
-      source: { type: "content", content: toChunks(d.full_text || fallback).map((t) => ({ type: "text" as const, text: t })) },
-      title: d.title,
-      citations: { enabled: true },
-    };
-  });
-  blocks.push({ type: "text", text: question });
-
   const client = new Anthropic();
   try {
+    // Step 1: a cheap model picks which documents could hold the answer (see lib/pick-docs.ts).
+    const { picked, usage: pickUsage } = await pickDocs(client, docs as PickableDoc[], question);
+    const chosen = picked.map((i) => docs[i]);
+
+    // Nothing could contain the answer: say so without paying for the main model.
+    if (chosen.length === 0) {
+      const parts = [{ text: "I couldn't find that in your saved documents.", sources: [] }];
+      if (process.env.NODE_ENV !== "production" && TEST_MODELS.includes(body?.test_model)) {
+        return NextResponse.json({ parts, picked: [], pickUsage });
+      }
+      const { error: saveError } = await supabase.from("questions").insert({ question, answer: parts });
+      if (saveError) console.error("History save failed:", saveError.message);
+      return NextResponse.json({ parts });
+    }
+
+    // Step 2: the full text of only the chosen documents. Older uploads have no full text,
+    // so for those we fall back to the lines we extracted earlier.
+    const blocks: Anthropic.Beta.BetaContentBlockParam[] = chosen.map((d) => {
+      const fallbackText = [d.title, d.summary, ...(d.details as DetailRow[]).map((x) => x.source_line)].join("\n");
+      return {
+        type: "document",
+        source: {
+          type: "content",
+          content: toChunks(d.full_text || fallbackText).map((t) => ({ type: "text" as const, text: t })),
+        },
+        title: d.title,
+        citations: { enabled: true },
+      };
+    });
+    blocks.push({ type: "text", text: question });
+
     // Test-only: on a local machine (never the live site) a request can pick the model and
     // skip History, to compare answer quality and cost between models.
     const testModel =
@@ -129,7 +144,7 @@ Sources: back each fact with the exact line from the document that states that f
       if (block.type !== "text") return [];
       const sources = (block.citations ?? []).flatMap((c) => {
         if (c.type !== "char_location" && c.type !== "content_block_location") return [];
-        const doc = docs[c.document_index];
+        const doc = chosen[c.document_index];
         if (!doc || !sharesKeyword(block.text, c.cited_text)) return [];
         return [{ doc_id: doc.id, title: doc.title, quote: c.cited_text }];
       });
@@ -137,7 +152,13 @@ Sources: back each fact with the exact line from the document that states that f
     });
 
     if (testModel) {
-      return NextResponse.json({ parts, model: response.model, usage: response.usage });
+      return NextResponse.json({
+        parts,
+        model: response.model,
+        usage: response.usage,
+        picked: chosen.map((d) => d.title),
+        pickUsage,
+      });
     }
 
     // Save to History. If this fails (e.g. the history table isn't set up yet), still show the answer.
