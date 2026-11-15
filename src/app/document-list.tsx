@@ -2,7 +2,7 @@
 
 // "Your documents" on the Documents page: one clean list instead of a stack of boxes.
 //  - Filter chips by life area (All, ID & immigration, Money & taxes, …) with counts.
-//  - One list, newest first, no date sections or type labels (Helan, 2026-11-15).
+//  - Date sections (Added today, yesterday, this week, earlier), no type labels (Helan, 2026-11-15).
 //  - Each row: name, one-liner, and the date and time it was added on the right.
 import { useMemo, useState } from "react";
 import Link from "next/link";
@@ -17,6 +17,19 @@ export type ListDoc = {
   next: { label: string; days: number; date: string } | null; // soonest upcoming deadline
   deadlines: number;
 };
+
+// Date sections, newest first.
+const SECTIONS = ["Added today", "Added yesterday", "Added this week", "Added earlier"];
+function section(iso: string) {
+  const d = new Date(iso);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const diff = Math.round((today.getTime() - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / 86400000);
+  if (diff <= 0) return SECTIONS[0];
+  if (diff === 1) return SECTIONS[1];
+  if (diff < 7) return SECTIONS[2];
+  return SECTIONS[3];
+}
 
 // "Nov 15, 2026 · 1:20 AM": when the document was added.
 function added(iso: string) {
@@ -68,19 +81,26 @@ export function DocumentList({ docs }: { docs: ListDoc[] }) {
       )}
 
       <div className="box doclist-box">
-        <div className="doclist-section">
-          {shown.map((d) => (
-            <Link key={d.id} href={`/documents/${d.id}`} className="doclist-row">
-              <span className="doclist-main">
-                <strong>{d.name}</strong>
-                <span className="doclist-line">{d.line}</span>
-              </span>
-              <span className="doclist-meta">
-                <span className="doclist-type">{added(d.createdAt)}</span>
-              </span>
-            </Link>
-          ))}
-        </div>
+        {SECTIONS.map((title) => {
+          const rows = shown.filter((d) => section(d.createdAt) === title);
+          if (rows.length === 0) return null;
+          return (
+            <div key={title} className="doclist-section">
+              <h3>{title}</h3>
+              {rows.map((d) => (
+                <Link key={d.id} href={`/documents/${d.id}`} className="doclist-row">
+                  <span className="doclist-main">
+                    <strong>{d.name}</strong>
+                    <span className="doclist-line">{d.line}</span>
+                  </span>
+                  <span className="doclist-meta">
+                    <span className="doclist-type">{added(d.createdAt)}</span>
+                  </span>
+                </Link>
+              ))}
+            </div>
+          );
+        })}
       </div>
     </section>
   );
