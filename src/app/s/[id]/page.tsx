@@ -61,25 +61,30 @@ function SharedAnswer({ p }: { p: AnswerPayload }) {
       {list.length > 0 && (
         <div className="box">
           <span className="box-label">SOURCES</span>
-          <ol className="sources share-sources">
-            {list.map((s, i) => {
-              const file = p.files[s.doc_id];
+          <div className="sources share-sources">
+            {[...new Set(list.map((s) => s.doc_id))].map((docId) => {
+              const inDoc = list.map((s, i) => ({ s, n: i + 1 })).filter((x) => x.s.doc_id === docId);
+              const file = p.files[docId];
               return (
-                <li key={i} id={`src-${i + 1}`}>
-                  <span className="sources-num">{i + 1}</span>
-                  <div>
-                    <strong className="share-doc">{file?.name ?? s.title}</strong>
-                    <div className="source">“{s.quote.replace(/\s+/g, " ").trim()}”</div>
-                    {file?.url && (
-                      <a href={file.url} target="_blank" rel="noreferrer" className="check-link">
-                        View original ↗
-                      </a>
-                    )}
-                  </div>
-                </li>
+                <div key={docId} className="source-group">
+                  <strong className="share-doc">{file?.name ?? inDoc[0].s.title}</strong>
+                  <ol className="source-items">
+                    {inDoc.map(({ s, n }) => (
+                      <li key={n} id={`src-${n}`}>
+                        <span className="sources-num">{n}</span>
+                        <div className="source">“{s.quote.replace(/\s+/g, " ").trim()}”</div>
+                      </li>
+                    ))}
+                  </ol>
+                  {file?.url && (
+                    <a href={file.url} target="_blank" rel="noreferrer" className="check-link">
+                      View original ↗
+                    </a>
+                  )}
+                </div>
               );
             })}
-          </ol>
+          </div>
         </div>
       )}
     </>

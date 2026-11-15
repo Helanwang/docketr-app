@@ -156,43 +156,53 @@ export function AnswerView({ parts, id = "a", question }: { parts: Part[]; id?: 
       </p>
 
       {list.length > 0 && (
-        <ol className="sources" aria-label="Sources">
-          <li className="sources-label">SOURCES</li>
-          {list.map((s, i) => (
-            <li
-              key={i}
-              id={`${id}-src-${i + 1}`}
-              className={preview?.n === i + 1 ? "on" : ""}
-              onMouseEnter={(e) => show(i + 1, e.currentTarget)}
-              onMouseLeave={hide}
-            >
-              <button
-                type="button"
-                className="sources-num"
-                aria-label={`Preview source ${i + 1}`}
-                onClick={(e) => toggle(i + 1, e.currentTarget.parentElement as HTMLElement)}
-              >
-                {i + 1}
-              </button>
-              <div>
-                <Link href={`/documents/${s.doc_id}`} className="sources-doc">
-                  {s.title}
+        <div className="sources" aria-label="Sources">
+          <span className="sources-label">SOURCES</span>
+          {/* Grouped by document: the name once, then that document's numbered quotes. */}
+          {[...new Set(list.map((s) => s.doc_id))].map((docId) => {
+            const inDoc = list.map((s, i) => ({ s, n: i + 1 })).filter((x) => x.s.doc_id === docId);
+            return (
+              <div key={docId} className="source-group">
+                <Link href={`/documents/${docId}`} className="sources-doc">
+                  {inDoc[0].s.title}
                 </Link>
-                <div className="source">
-                  <Quote text={s.quote} />
-                </div>
-                <Link
-                  href={checkHref(s.doc_id, s.quote)}
-                  className="check-link"
-                  onMouseEnter={(e) => showCheck(s, e.currentTarget)}
-                  onMouseLeave={hideCheck}
-                >
-                  Check original ↗
-                </Link>
+                <ol className="source-items">
+                  {inDoc.map(({ s, n }) => (
+                    <li
+                      key={n}
+                      id={`${id}-src-${n}`}
+                      className={preview?.n === n ? "on" : ""}
+                      onMouseEnter={(e) => show(n, e.currentTarget)}
+                      onMouseLeave={hide}
+                    >
+                      <button
+                        type="button"
+                        className="sources-num"
+                        aria-label={`Preview source ${n}`}
+                        onClick={(e) => toggle(n, e.currentTarget.parentElement as HTMLElement)}
+                      >
+                        {n}
+                      </button>
+                      <div>
+                        <div className="source">
+                          <Quote text={s.quote} />
+                        </div>
+                        <Link
+                          href={checkHref(s.doc_id, s.quote)}
+                          className="check-link"
+                          onMouseEnter={(e) => showCheck(s, e.currentTarget)}
+                          onMouseLeave={hideCheck}
+                        >
+                          Check original ↗
+                        </Link>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
               </div>
-            </li>
-          ))}
-        </ol>
+            );
+          })}
+        </div>
       )}
 
       {question && (
