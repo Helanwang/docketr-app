@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import { prepareFile } from "@/lib/image";
 
 const MAX_FILES = 10;
+const BATCH_FROM = 7; // this many files or more go to half-price batch reading (Helan, 2026-11-15)
 const PARALLEL = 3;
 
 type Item = {
@@ -69,10 +70,12 @@ export function Uploader() {
       return;
     }
 
-    // Several files: send them to half-price batch reading. The originals are saved right away
-    // and the documents appear on this page as they finish (usually within minutes).
-    // If batch reading isn't set up yet, fall back to reading them instantly below.
-    try {
+    // A big stack (more than 6 files): send them to half-price batch reading. The originals are
+    // saved right away and the documents appear on this page as they finish (usually within
+    // minutes, guaranteed within 24 hours). Up to 6 files are read instantly below, because
+    // people uploading a few papers want to see them right away.
+    // If batch reading isn't set up yet, big stacks are read instantly too.
+    if (files.length >= BATCH_FROM) try {
       setItems(files.map((f) => ({ name: f.name, status: "reading" })));
       const body = new FormData();
       for (const f of files) body.append("file", await prepareFile(f));
