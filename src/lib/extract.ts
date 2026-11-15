@@ -48,6 +48,9 @@ export type DocumentDetails = z.infer<typeof DocumentDetailsSchema>;
 
 // The model that reads uploads. Opus unless a test asks for another.
 export const UPLOAD_MODEL = "claude-opus-5-5";
+// How much the model thinks before writing the details (thinking is billed like writing).
+export type Effort = "low" | "medium" | "high";
+export const UPLOAD_EFFORT: Effort = "medium";
 
 export const SUPPORTED_TYPES = [
   "image/jpeg",
@@ -78,6 +81,7 @@ export async function extractDetails(
   mediaType: SupportedType,
   existingFolders = "",
   model: string = UPLOAD_MODEL,
+  effort: Effort = UPLOAD_EFFORT,
 ): Promise<Extracted> {
   const client = new Anthropic(); // reads ANTHROPIC_API_KEY from .env.local
 
@@ -93,7 +97,7 @@ export async function extractDetails(
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
     output_config: {
-      effort: "medium",
+      effort,
       format: betaZodOutputFormat(DocumentDetailsSchema),
     },
     system: `${INSTRUCTIONS}\n\n${ORGANIZE_RULES}\n${existingFolders}`,
@@ -124,6 +128,7 @@ export async function extractDetailsFromText(
   text: string,
   existingFolders = "",
   model: string = UPLOAD_MODEL,
+  effort: Effort = UPLOAD_EFFORT,
 ): Promise<Extracted> {
   const client = new Anthropic();
   const response = await client.beta.messages.parse({
@@ -132,7 +137,7 @@ export async function extractDetailsFromText(
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
     output_config: {
-      effort: "medium",
+      effort,
       format: betaZodOutputFormat(DetailsOnlySchema),
     },
     system: `${INSTRUCTIONS}\n\nThe document below is the text copied out of a PDF, one printed line per line (values typed into form boxes are included on their line). Every source_line must be copied exactly from this text.\n\n${ORGANIZE_RULES}\n${existingFolders}`,
@@ -162,15 +167,16 @@ export async function readDocument(
   existingFolders = "",
   prefer: "auto" | "read-file" = "auto",
   model: string = UPLOAD_MODEL,
+  effort: Effort = UPLOAD_EFFORT,
 ): Promise<Extracted> {
   if (mediaType === "application/pdf" && prefer === "auto") {
     try {
       const pdf = await pdfText(new Uint8Array(bytes));
-      if (pdf.hasText) return await extractDetailsFromText(pdf.text, existingFolders, model);
+      if (pdf.hasText) return await extractDetailsFromText(pdf.text, existingFolders, model, effort);
     } catch (e) {
       // A PDF that pdf.js can't open still goes to Claude below.
       console.error("PDF text copy failed:", e instanceof Error ? e.message : e);
     }
   }
-  return extractDetails(bytes.toString("base64"), mediaType, existingFolders, model);
+  return extractDetails(bytes.toString("base64"), mediaType, existingFolders, model, effort);
 }

@@ -17,7 +17,8 @@ export async function POST(request: Request) {
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
 
-  // compare: "path" = old way vs new way (both Opus); "model" = new way with Opus vs Sonnet.
+  // compare: "path" = old way vs new way (both Opus); "model" = new way with Opus vs Sonnet;
+  // "effort" = new way with Opus thinking at medium vs low.
   const { id, compare = "path" } = (await request.json().catch(() => ({}))) as { id?: string; compare?: string };
   const { data: doc } = await supabase.from("documents").select("title, file_path, mime_type").eq("id", id).single();
   if (!doc) return NextResponse.json({ error: "Not found." }, { status: 404 });
@@ -28,12 +29,14 @@ export async function POST(request: Request) {
   const type = doc.mime_type as SupportedType;
 
   const pdf = type === "application/pdf" ? await pdfText(new Uint8Array(bytes)) : null;
-  const attempt = (prefer: "auto" | "read-file", model = "claude-opus-5-5") =>
-    readDocument(bytes, type, "", prefer, model).catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
+  const attempt = (prefer: "auto" | "read-file", model = "claude-opus-5-5", effort: "low" | "medium" = "medium") =>
+    readDocument(bytes, type, "", prefer, model, effort).catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
   const [oldWay, newWay] =
     compare === "model"
       ? await Promise.all([attempt("auto", "claude-opus-5-5"), attempt("auto", "claude-sonnet-5-5")])
-      : await Promise.all([attempt("read-file"), attempt("auto")]);
+      : compare === "effort"
+        ? await Promise.all([attempt("auto", "claude-opus-5-5", "medium"), attempt("auto", "claude-opus-5-5", "low")])
+        : await Promise.all([attempt("read-file"), attempt("auto")]);
   // Per million tokens: Opus 5.5 $4 read / $20 written; Sonnet 5.5 $2 / $10.
   const price = (m: string) => (m.startsWith("claude-sonnet") ? [2, 10] : [4, 20]);
   const sideModel = (side: "old" | "new") => (compare === "model" && side === "new" ? "claude-sonnet-5-5" : "claude-opus-5-5");
