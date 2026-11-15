@@ -84,7 +84,7 @@ export function Ask({ hasDocs }: { hasDocs: boolean }) {
       {parts && (
         <div className="box answer">
           <span className="box-label">{asked.toUpperCase()}</span>
-          <AnswerView parts={parts} id="ask" />
+          <AnswerView parts={parts} id="ask" question={asked} />
         </div>
       )}
     </section>

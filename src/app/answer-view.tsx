@@ -9,6 +9,7 @@ import Link from "next/link";
 import { Quote } from "./quote";
 import { SourcePreview, type PreviewTarget } from "./source-preview";
 import { CheckPopover, type CheckTarget } from "./check-popover";
+import { ShareButton } from "./share-button";
 
 export type Source = { doc_id: string; title: string; quote: string };
 
@@ -17,7 +18,7 @@ export const checkHref = (docId: string, quote: string) =>
   `/documents/${docId}/check?q=${encodeURIComponent(quote.replace(/\s+/g, " ").trim().slice(0, 600))}`;
 export type Part = { text: string; sources: Source[] };
 
-export function AnswerView({ parts, id = "a" }: { parts: Part[]; id?: string }) {
+export function AnswerView({ parts, id = "a", question }: { parts: Part[]; id?: string; question?: string }) {
   // Hover preview of a source (see source-preview.tsx). Small delays so it doesn't flicker
   // while the mouse moves from a number to the panel.
   const [preview, setPreview] = useState<(PreviewTarget & { n: number }) | null>(null);
@@ -192,6 +193,12 @@ export function AnswerView({ parts, id = "a" }: { parts: Part[]; id?: string }) 
             </li>
           ))}
         </ol>
+      )}
+
+      {question && (
+        <div className="share-slot">
+          <ShareButton target={{ kind: "answer", question, parts }} />
+        </div>
       )}
 
       {preview && !check && <SourcePreview target={preview} onEnter={cancel} onLeave={hide} />}

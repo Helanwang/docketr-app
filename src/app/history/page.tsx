@@ -42,7 +42,7 @@ export default async function HistoryPage() {
               </span>
             </summary>
             <div className="hist-body">
-              <AnswerView parts={q.answer as Part[]} id={`h${q.id}`} />
+              <AnswerView parts={q.answer as Part[]} id={`h${q.id}`} question={q.question} />
               <DeleteQuestion id={q.id} />
             </div>
           </details>

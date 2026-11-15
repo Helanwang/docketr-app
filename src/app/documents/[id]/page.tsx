@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { Header, type DetailItem } from "../../detail";
 import { KeyDetails } from "../../key-details";
+import { ShareButton } from "../../share-button";
 import { DeleteButton } from "./delete-button";
 import { downloadName } from "@/lib/organize";
 
@@ -51,6 +52,8 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
         </div>
 
         <KeyDetails details={details} />
+
+        <ShareButton target={{ kind: "document", documentId: doc.id, name: doc.display_name || doc.title }} />
 
         <div className="actions">
           {download?.signedUrl && (

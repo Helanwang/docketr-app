@@ -391,3 +391,28 @@ button.sources-num { border: none; cursor: pointer; padding: 0; }
 .kd { display: flex; flex-direction: column; gap: 20px; }
 .kd-label, .kd-tile-label { position: relative; padding-left: 15px; }
 .kd-label::before, .kd-tile-label::before { content: ""; position: absolute; left: 0; top: 0.5em; width: 7px; height: 7px; background: var(--blue); }
+
+/* --- public share page --- */
+.share-page .share-note { margin-top: 24px; font-family: var(--font-sans); font-size: 14px; padding: 10px 14px; border-left: 3px solid var(--blue); background: rgba(47, 91, 255, 0.06); }
+.share-page .share-body { margin-top: 20px; }
+.share-page .share-foot { margin-top: 32px; font-size: 12px; }
+.share-doc { font-family: var(--font-sans); font-size: 13px; }
+.share-sources { border-top: none; padding-top: 0; margin-top: 0; }
+
+/* --- Share button and panel --- */
+.share-slot { margin-top: 14px; }
+.share-open { font-family: var(--font-sans); font-size: 13px; font-weight: 600; padding: 7px 12px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+.share-open:hover { box-shadow: 3px 3px 0 var(--blue); }
+.share-panel { margin-top: 14px; padding: 14px 16px; border: 1.5px solid var(--line); background: var(--bg); font-family: var(--font-sans); display: flex; flex-direction: column; gap: 10px; box-shadow: 4px 4px 0 var(--blue); }
+.share-panel .box-label { margin: 0; }
+.share-what { font-size: 13px; line-height: 1.5; }
+.share-days { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
+.share-days button { font-family: var(--font-sans); font-size: 13px; padding: 5px 10px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+.share-days button.on { background: var(--ink); color: var(--bg); }
+.share-actions { display: flex; align-items: center; gap: 14px; }
+.share-link-row { display: flex; gap: 8px; }
+.share-link-row input { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 12px; padding: 8px 10px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); }
+.share-hint { font-size: 12px; }
+.share-error { font-size: 13px; color: #b3261e; }
+.share-row { display: flex; flex-direction: column; gap: 6px; }
+.share-row.is-off { opacity: 0.6; box-shadow: none; }

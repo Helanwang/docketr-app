@@ -23,6 +23,7 @@ export async function middleware(request: NextRequest) {
   const { data } = await supabase.auth.getUser();
   const onLogin = request.nextUrl.pathname === "/login";
   if (request.nextUrl.pathname === "/privacy") return response; // public page
+  if (request.nextUrl.pathname.startsWith("/s/")) return response; // public share links
   if (!data.user && !onLogin) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
