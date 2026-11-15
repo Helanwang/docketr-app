@@ -539,7 +539,3 @@ button.sources-num { border: none; cursor: pointer; padding: 0; }
 .chat-note { font-family: var(--font-sans); font-size: 11px; color: var(--muted); }
 .chat-suggestions { transition: opacity 250ms ease; }
 .chat-suggestions.fading { opacity: 0; }
-
-/* Try (Helan, 2026-11-15): no dashed line between the question and the answer (Ask and History) */
-.chat-turn .answer-view, .chat-live { border-top: none; padding-top: 4px; }
-.histlist-item.open .histlist-body { border-top: none; padding-top: 4px; }
