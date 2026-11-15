@@ -508,3 +508,27 @@ button.sources-num { border: none; cursor: pointer; padding: 0; }
 .histlist-toggle { font-size: 12px; color: var(--muted); }
 .histlist-item.open .histlist-toggle { color: var(--ink); font-weight: 600; }
 .histlist-item.open .histlist-body { border-top: 1px dashed rgba(11, 11, 11, 0.25); padding-top: 12px; }
+
+/* --- Ask as a conversation: thread of boxes, input pinned at the bottom --- */
+.chat { margin-top: 24px; display: flex; flex-direction: column; gap: 16px; min-height: calc(100vh - 120px); }
+.chat.is-empty { justify-content: center; }
+.chat-hello h1 { font-size: clamp(32px, 5vw, 48px); }
+.chat-hello h1 em { font-style: italic; }
+.chat-head { display: flex; align-items: center; justify-content: space-between; }
+.chat-head .box-label { margin: 0; }
+.chat-head .link { font-size: 12px; }
+.chat-thread { display: flex; flex-direction: column; gap: 16px; }
+.chat-turn { display: flex; flex-direction: column; gap: 12px; font-family: var(--font-sans); }
+.chat-q { position: relative; padding-left: 15px; font-size: 15px; font-weight: 600; }
+.chat-q::before { content: ""; position: absolute; left: 0; top: 0.5em; width: 7px; height: 7px; background: var(--blue); }
+.chat-turn .answer-view { border-top: 1px dashed rgba(11, 11, 11, 0.25); padding-top: 12px; }
+.chat-progress { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.chat-dock { position: sticky; bottom: 0; margin-top: auto; padding: 12px 0 16px; background: linear-gradient(to bottom, rgba(251, 250, 240, 0), var(--bg) 18px); display: flex; flex-direction: column; gap: 8px; z-index: 4; }
+.chat-suggestions { display: flex; flex-wrap: wrap; gap: 8px; }
+.chat-input { display: flex; gap: 10px; align-items: flex-end; padding: 8px; border: 1.5px solid var(--line); background: var(--card); box-shadow: 4px 4px 0 var(--ink); }
+.chat-input:focus-within { box-shadow: 4px 4px 0 var(--blue); }
+.chat-input textarea { flex: 1; min-width: 0; resize: none; border: none; outline: none; background: transparent; font-family: var(--font-sans); font-size: 15px; line-height: 1.45; padding: 6px 6px; color: var(--ink); max-height: 160px; }
+.chat-input button { font-family: var(--font-sans); font-size: 14px; font-weight: 600; padding: 9px 18px; border: 1.5px solid var(--line); background: var(--ink); color: var(--bg); cursor: pointer; border-radius: 0; }
+.chat-input button:disabled, .chat-input textarea:disabled { opacity: 0.5; cursor: not-allowed; }
+.chat-fine { font-family: var(--font-sans); font-size: 11px; color: var(--muted); }
+.chat.is-empty .chat-hello { margin: auto 0; }
