@@ -34,8 +34,15 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
   const { data: doc } = await supabase.from("documents").select("file_path").eq("id", id).single();
   if (!doc) return NextResponse.json({ error: "Not found." }, { status: 404 });
 
-  await supabase.storage.from("documents").remove([doc.file_path]);
-  const { error } = await supabase.from("documents").delete().eq("id", id);
-  if (error) return NextResponse.json({ error: "Couldn't delete." }, { status: 500 });
+  // Delete the details first and check a row really went (RLS can silently match nothing).
+  const { data: gone, error } = await supabase.from("documents").delete().eq("id", id).select("id");
+  if (error || !gone?.length) {
+    console.error("Delete failed:", error?.message ?? "no row deleted");
+    return NextResponse.json({ error: "Couldn't delete. Try again." }, { status: 500 });
+  }
+  // Remove the original file only if no other saved document still uses it (duplicates of the
+  // same upload share one file).
+  const { count } = await supabase.from("documents").select("id", { count: "exact", head: true }).eq("file_path", doc.file_path);
+  if ((count ?? 0) === 0) await supabase.storage.from("documents").remove([doc.file_path]);
   return NextResponse.json({ ok: true });
 }

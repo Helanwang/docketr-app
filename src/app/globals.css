@@ -426,3 +426,7 @@ button.sources-num { border: none; cursor: pointer; padding: 0; }
 .pending-name { font-weight: 500; overflow-wrap: anywhere; }
 .pending-x { width: 8px; height: 8px; background: #b3261e; }
 .pending-error { font-size: 12px; color: #b3261e; }
+
+/* --- delete: confirm on the page --- */
+.delete-confirm { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1.5px solid #b3261e; font-family: var(--font-sans); font-size: 14px; }
+.delete-confirm-actions { display: flex; align-items: center; gap: 14px; }
