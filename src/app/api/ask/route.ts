@@ -6,6 +6,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
 import { triage, type PickableDoc } from "@/lib/pick-docs";
+import { relevantParts } from "@/lib/relevant-parts";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -119,16 +120,22 @@ export async function POST(request: Request) {
       return NextResponse.json({ parts });
     }
 
-    // Step 2: the full text of only the chosen documents. Older uploads have no full text,
-    // so for those we fall back to the lines we extracted earlier.
-    const blocks: Anthropic.Beta.BetaContentBlockParam[] = chosen.map((d) => {
-      const fallbackText = [d.title, d.summary, ...(d.details as DetailRow[]).map((x) => x.source_line)].join("\n");
+    // Step 2: the text of only the chosen documents, one short line per chunk. Older uploads
+    // have no full text, so for those we fall back to the lines we extracted earlier.
+    const docLines = chosen.map((d) => ({
+      title: d.title as string,
+      lines: toChunks(
+        d.full_text || [d.title, d.summary, ...(d.details as DetailRow[]).map((x) => x.source_line)].join("\n"),
+      ),
+    }));
+    // Step 2b: long documents get skimmed by the cheap model, and only the relevant parts
+    // (plus a few lines around each) go to the main model. See lib/relevant-parts.ts.
+    const { keep, usage: skimUsage } = await relevantParts(client, docLines, question);
+    const blocks: Anthropic.Beta.BetaContentBlockParam[] = docLines.map((d, i) => {
+      const lines = keep[i] ? keep[i]!.map((n) => d.lines[n]) : d.lines;
       return {
         type: "document",
-        source: {
-          type: "content",
-          content: toChunks(d.full_text || fallbackText).map((t) => ({ type: "text" as const, text: t })),
-        },
+        source: { type: "content", content: lines.map((t) => ({ type: "text" as const, text: t })) },
         title: d.title,
         citations: { enabled: true },
       };
@@ -204,6 +211,8 @@ Sources: back each fact with the exact line from the document that states that f
         usage: response.usage,
         retried,
         picked: chosen.map((d) => d.title),
+        trimmed: keep.map((k, i) => (k ? `${k.length} of ${docLines[i].lines.length} lines` : "whole")),
+        skimUsage,
         pickUsage,
       });
     }
