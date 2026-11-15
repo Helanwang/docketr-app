@@ -49,7 +49,15 @@ const tidyQuestion = (q: string) => {
 
 export function HistoryList({ items }: { items: HistoryItem[] }) {
   const [query, setQuery] = useState("");
-  const [open, setOpen] = useState<string | null>(null);
+  // Several questions can be open at once; each stays open until you close it.
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const toggle = (id: string) =>
+    setOpen((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   const prepared = useMemo(
     () =>
@@ -88,14 +96,14 @@ export function HistoryList({ items }: { items: HistoryItem[] }) {
               <div key={title} className="histlist-section">
                 <h3>{title}</h3>
                 {rows.map((q) => {
-                  const isOpen = open === q.id;
+                  const isOpen = open.has(q.id);
                   return (
                     <div key={q.id} className={`box histlist-item ${isOpen ? "open" : ""}`}>
                       <button
                         type="button"
                         className="histlist-row"
                         aria-expanded={isOpen}
-                        onClick={() => setOpen(isOpen ? null : q.id)}
+                        onClick={() => toggle(q.id)}
                       >
                         <span className="histlist-main">
                           <strong>{tidyQuestion(q.question)}</strong>
