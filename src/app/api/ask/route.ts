@@ -51,6 +51,55 @@ function keywords(text: string): Set<string> {
   return out;
 }
 
+// Amounts, dates and IDs in a piece of text, each as one or more ways it could be written in a
+// document (commas, $ and spaces removed; lowercase). A bare year isn't used (too many lines have
+// one), but an amount like $2,000 is. Written-out dates ("December 15, 2025") also match
+// 12/15/2025 and 12/15/25.
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+function numberTokens(text: string): string[][] {
+  const out: string[][] = [];
+  for (const m of text.matchAll(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),?\s+(\d{4})/gi)) {
+    const mm = String(MONTHS.indexOf(m[1].toLowerCase()) + 1).padStart(2, "0");
+    const dd = m[2].padStart(2, "0");
+    out.push([squashText(m[0]), `${mm}/${dd}/${m[3]}`, `${mm}/${dd}/${m[3].slice(2)}`, `${Number(mm)}/${Number(dd)}/${m[3]}`]);
+  }
+  const withoutWrittenDates = text.replace(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},?\s+\d{4}/gi, " ");
+  for (const raw of withoutWrittenDates.match(/\$?\d[\d,./-]*\d/g) ?? []) {
+    const t = raw.replace(/[$,]/g, "").replace(/\.00$/, "");
+    if (t.replace(/\D/g, "").length < 3) continue;
+    if (!raw.startsWith("$") && /^(19|20)\d\d$/.test(t)) continue; // a bare year matches too many lines
+    out.push([t]);
+  }
+  return out;
+}
+const squashText = (s: string) => s.replace(/[\s,$]/g, "").toLowerCase();
+
+// Backup when Claude leaves a number without a source: find the document line that contains
+// that exact number. Returns at most one line per number.
+// When several lines contain the same number (two different $2,000 items), the line sharing the
+// most words with the surrounding answer text wins ("Berkeley Loan - Summer: $2,000").
+function findSourcesForNumbers(
+  text: string,
+  context: string,
+  docs: { id: string; title: string; lines: string[] }[],
+): { doc_id: string; title: string; quote: string }[] {
+  const near = keywords(context);
+  const out: { doc_id: string; title: string; quote: string }[] = [];
+  for (const variants of numberTokens(text)) {
+    let best: { doc_id: string; title: string; quote: string; score: number } | null = null;
+    for (const d of docs) {
+      for (const line of d.lines) {
+        if (!variants.some((v) => squashText(line).includes(v))) continue;
+        let score = 0;
+        for (const w of keywords(line)) if (near.has(w)) score++;
+        if (!best || score > best.score) best = { doc_id: d.id, title: d.title, quote: line, score };
+      }
+    }
+    if (best && !out.some((o) => o.quote === best!.quote)) out.push({ doc_id: best.doc_id, title: best.title, quote: best.quote });
+  }
+  return out;
+}
+
 function sharesKeyword(answerText: string, quote: string): boolean {
   const a = keywords(answerText);
   for (const w of keywords(quote)) if (a.has(w)) return true;
@@ -193,10 +242,14 @@ Sources: back each fact with the exact line from the document that states that f
         });
         return [{ text: block.text, sources }];
       });
-      return { response, parts };
+      // Test-only view of every citation before the safety filter, to debug missing sources.
+      const raw = response.content.flatMap((b) =>
+        b.type === "text" ? [{ text: b.text, cited: (b.citations ?? []).map((c) => ("cited_text" in c ? c.cited_text : "")) }] : [],
+      );
+      return { response, parts, raw };
     };
 
-    let { response, parts } = await answerOnce();
+    let { response, parts, raw } = await answerOnce();
     if (response.stop_reason === "refusal") return fail("Claude declined to answer that.", 400);
 
     // Retry once if the answer came back with no sources at all (and isn't a "couldn't find it"),
@@ -213,17 +266,37 @@ Sources: back each fact with the exact line from the document that states that f
         "Your previous answer had no sources. Answer again, and attach a citation from the documents to every fact.",
       );
       if (second.response.stop_reason !== "refusal" && second.parts.some((p) => p.sources.length > 0)) {
-        ({ response, parts } = second);
+        ({ response, parts, raw } = second);
       }
     }
+
+    // Backup sources: any piece with an amount, date or ID but no source gets the document line
+    // that contains that exact number (Claude occasionally skips citations).
+    const sentLines = docLines.map((d, i) => ({
+      id: chosen[i].id as string,
+      title: d.title,
+      lines: keep[i] ? keep[i]!.map((n) => d.lines[n]) : d.lines,
+    }));
+    // (Test-only: `test_strip_sources` removes Claude's sources first, to check this backup.)
+    if (testModel && body?.test_strip_sources === true) parts = parts.map((p) => ({ ...p, sources: [] }));
+    let backfilled = 0;
+    parts = parts.map((p, i, all) => {
+      if (p.sources.length > 0 || numberTokens(p.text).length === 0) return p;
+      const context = `${all[i - 1]?.text ?? ""} ${p.text}`; // e.g. "- Berkeley Loan (Summer): " + "$2,000"
+      const found = findSourcesForNumbers(p.text, context, sentLines);
+      backfilled += found.length;
+      return found.length ? { ...p, sources: found } : p;
+    });
 
     if (testModel) {
       return NextResponse.json({
         parts,
+        backfilled,
         model: response.model,
         usage: response.usage,
         retried,
         quickFailed,
+        raw,
         picked: chosen.map((d) => d.title),
         trimmed: keep.map((k, i) => (k ? `${k.length} of ${docLines[i].lines.length} lines` : "whole")),
         skimUsage,
