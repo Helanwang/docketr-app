@@ -72,7 +72,16 @@ export async function POST(request: Request) {
   );
   if (rowErr) {
     await supabase.storage.from("documents").remove(prepared.map((p) => p.filePath));
-    return fail("Batch uploads aren't set up yet. Run supabase/update-11-pending-uploads.sql in Supabase.", 500);
+    console.error("Pending save failed:", rowErr.message);
+    const detail = process.env.NODE_ENV !== "production" ? ` (${rowErr.message})` : "";
+    return fail(`Batch uploads aren't set up yet. Run supabase/update-11-pending-uploads.sql in Supabase.${detail}`, 500);
+  }
+
+  // (Test-only: `dry_run` checks the saves work, then undoes them without calling Claude.)
+  if (process.env.NODE_ENV !== "production" && form.get("dry_run") === "1") {
+    await supabase.from("pending_uploads").delete().in("id", prepared.map((p) => p.id));
+    await supabase.storage.from("documents").remove(prepared.map((p) => p.filePath));
+    return NextResponse.json({ dryRun: true, wouldWait: prepared.length });
   }
 
   // 3. Send all readings as one half-price batch.

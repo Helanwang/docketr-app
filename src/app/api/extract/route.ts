@@ -92,7 +92,8 @@ export async function POST(request: Request) {
     if (insertError || !row) {
       console.error("Save failed:", insertError?.message);
       await supabase.storage.from("documents").remove([filePath]);
-      return fail("Claude read it, but saving the details failed. Check the Supabase setup in README.md.", 500);
+      const detail = process.env.NODE_ENV !== "production" ? ` (${insertError?.message})` : "";
+      return fail(`Claude read it, but saving the details failed. Check the Supabase setup in README.md.${detail}`, 500);
     }
     // Second check: several files read at once can all pass the first check together.
     // If this save pushed a free account over the limit, undo it.

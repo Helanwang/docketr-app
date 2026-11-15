@@ -11,6 +11,10 @@ export type PdfText = {
   hasText: boolean; // false for scans: send the PDF to Claude to read instead
 };
 
+// Invisible control characters (like the "null" character some PDFs contain) can't be stored
+// in the database and would make the whole save fail; tabs and line breaks are kept.
+const clean = (s: string) => s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\uFFFE\uFFFF]/g, "");
+
 export async function pdfText(bytes: Uint8Array): Promise<PdfText> {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const task = pdfjs.getDocument({ data: bytes, useSystemFonts: true });
@@ -24,12 +28,14 @@ export async function pdfText(bytes: Uint8Array): Promise<PdfText> {
 
     const content = await page.getTextContent();
     for (const it of content.items) {
-      if (!("str" in it) || !it.str.trim()) continue;
+      if (!("str" in it)) continue;
+      const str = clean(it.str);
+      if (!str.trim()) continue;
       const [, , c, d, x, y] = it.transform as number[];
-      pieces.push({ str: it.str, x, y, h: Math.hypot(c, d) || 10 });
+      pieces.push({ str, x, y, h: Math.hypot(c, d) || 10 });
     }
     for (const a of await page.getAnnotations()) {
-      const value = typeof a.fieldValue === "string" ? a.fieldValue.trim() : "";
+      const value = typeof a.fieldValue === "string" ? clean(a.fieldValue).trim() : "";
       if (!value || !Array.isArray(a.rect)) continue;
       const [x1, y1, , y2] = a.rect as number[];
       pieces.push({ str: value, x: x1, y: Math.max(y1, y2) - 2, h: Math.abs(y2 - y1) || 10 });
