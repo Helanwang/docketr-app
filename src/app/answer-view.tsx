@@ -26,16 +26,29 @@ export function AnswerView({ parts, id = "a" }: { parts: Part[]; id?: string }) 
 
   // Light formatting: **bold** (which can start in one piece and end in the next)
   // and "- " at the start of a line shown as a bullet.
+  // Also: when a sentence with a source number ends, start the next sentence on a new line,
+  // so each fact sits on its own line instead of running into the next one.
   let bold = false;
-  const pretty = parts.map((p) =>
-    p.text
+  const pretty = parts.map((p, i) => {
+    let text = p.text;
+    const prev = parts[i - 1];
+    if (
+      prev &&
+      marks[i - 1].length > 0 &&
+      /[.!?]["”']?\s*$/.test(prev.text) && // previous piece ended a sentence
+      !/^\s*\n/.test(text) && // not already on a new line
+      !/^\s*[.,;:!?)]/.test(text) // never push stray punctuation onto its own line
+    ) {
+      text = "\n" + text.replace(/^[ \t]+/, "");
+    }
+    return text
       .replace(/(^|\n)[ \t]*[-*] /g, "$1• ")
       .split("**")
       .map((chunk, k) => {
         if (k > 0) bold = !bold;
         return { chunk, bold };
-      }),
-  );
+      });
+  });
 
   return (
     <div className="answer-view">

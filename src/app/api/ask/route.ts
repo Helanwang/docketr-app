@@ -81,7 +81,7 @@ export async function POST(request: Request) {
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       output_config: { effort: "medium" },
-      system: `You answer questions about one person's saved personal documents (leases, bills, receipts, letters, warranties). Answer only from the documents provided. Keep answers very short: lead with the answer in one or two sentences, with no preamble, no restating the question, and no extra background. Only add a third sentence if the person must act on something time-sensitive. Use plain words, and write a short bullet list only when the question asks for several items. If the documents don't contain the answer, say so clearly and don't guess. When a date is relative (like "within 30 days"), say what it is relative to. Today's date is ${new Date().toISOString().slice(0, 10)}.`,
+      system: `You answer questions about one person's saved personal documents (leases, bills, receipts, letters, warranties). Answer only from the documents provided. Keep answers very short and easy to scan: start with a one-line direct answer, with no preamble, no restating the question, and no extra background. If more than one fact is needed, put each fact on its own line as a short bullet ("- "), one fact per line, never several facts in one sentence. Only add a line if the person must act on something time-sensitive. Use plain words. If the documents don't contain the answer, say so clearly and don't guess. When a date is relative (like "within 30 days"), say what it is relative to. Today's date is ${new Date().toISOString().slice(0, 10)}.`,
       messages: [{ role: "user", content: blocks }],
     });
 
