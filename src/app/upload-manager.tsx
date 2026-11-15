@@ -161,7 +161,8 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-// Compact upload status in the left sidebar (under the menu), on every tab. It never covers
+// Compact upload status at the bottom of the left sidebar, just above Privacy, on every tab.
+// Stacked: a summary line, a thin progress bar, then one short line per file. It never covers
 // page content. Finished uploads clear themselves after a short while unless something failed.
 export function SidebarUploads() {
   const { busy, items, notice, error, clear } = useUploads();
@@ -175,46 +176,55 @@ export function SidebarUploads() {
     return () => clearTimeout(t);
   }, [busy, items.length, failed.length, error, notice, clear]);
 
-  if (busy) {
-    return (
-      <div className="side-upload" role="status" aria-live="polite">
-        <span className="side-upload-line">
-          <span className="blink" aria-hidden />
-          {items.length === 1 ? "Reading 1 document…" : `Uploading ${Math.min(finished + 1, items.length)} of ${items.length}`}
-        </span>
+  if (items.length === 0 && !notice && !error) return null;
+
+  const summary = busy
+    ? items.length === 1
+      ? "Reading 1 document…"
+      : `Uploading ${Math.min(finished + 1, items.length)} of ${items.length}`
+    : failed.length > 0
+      ? done.length > 0
+        ? `${done.length} filed · ${failed.length} couldn't be read`
+        : `${failed.length} couldn't be read`
+      : items.length > 0
+        ? `${done.length} ${done.length === 1 ? "document" : "documents"} filed`
+        : notice
+          ? "Filing in the background"
+          : "Upload didn't start";
+
+  return (
+    <div className="side-upload" role="status" aria-live="polite">
+      <span className={`side-upload-line ${!busy && (failed.length > 0 || error) ? "is-failed" : ""}`}>
+        <span className={busy || notice ? "blink" : failed.length > 0 || error ? "dot-failed" : "dot-done"} aria-hidden />
+        {summary}
+      </span>
+      {busy && (
         <div className="side-upload-bar" aria-hidden>
           <div style={{ width: `${Math.max(8, (finished / Math.max(1, items.length)) * 100)}%` }} />
         </div>
-      </div>
-    );
-  }
-  if (items.length === 0 && !notice && !error) return null;
-
-  const viewHref = done.length === 1 && done[0].id ? `/documents/${done[0].id}` : "/";
-  return (
-    <div className="side-upload" role="status" aria-live="polite">
-      {done.length > 0 && (
-        <Link href={viewHref} className="side-upload-line" onClick={() => failed.length === 0 && clear()}>
-          <span className="dot-done" aria-hidden />
-          {done.length === 1 ? "1 document filed" : `${done.length} documents filed`} · View
-        </Link>
       )}
-      {failed.length > 0 && (
-        <Link href="/" className="side-upload-line is-failed">
-          <span className="dot-failed" aria-hidden />
-          {failed.length === 1 ? "1 couldn't be read" : `${failed.length} couldn't be read`} · Details
-        </Link>
+      {items.length > 0 && (
+        <ul className="side-upload-files">
+          {items.slice(0, 6).map((it, i) => (
+            <li key={i} className={it.status} title={it.error ?? it.name}>
+              <span
+                className={it.status === "done" ? "dot-done" : it.status === "failed" ? "dot-failed" : "dot-waiting"}
+                aria-hidden
+              />
+              {it.status === "done" && it.id ? (
+                <Link href={`/documents/${it.id}`}>{it.name}</Link>
+              ) : (
+                <span>{it.name}</span>
+              )}
+            </li>
+          ))}
+          {items.length > 6 && <li className="more">+{items.length - 6} more</li>}
+        </ul>
       )}
-      {notice && (
-        <Link href="/" className="side-upload-line">
-          <span className="blink" aria-hidden />
-          Filing in the background
-        </Link>
-      )}
-      {error && <span className="side-upload-line is-failed">{error}</span>}
-      {(failed.length > 0 || error) && (
+      {error && <span className="side-upload-error">{error}</span>}
+      {!busy && (
         <button type="button" className="link side-upload-clear" onClick={clear}>
-          Dismiss
+          {failed.length > 0 || error ? "Dismiss" : "Clear"}
         </button>
       )}
     </div>
