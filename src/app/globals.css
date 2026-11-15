@@ -430,3 +430,20 @@ button.sources-num { border: none; cursor: pointer; padding: 0; }
 /* --- delete: confirm on the page --- */
 .delete-confirm { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1.5px solid #b3261e; font-family: var(--font-sans); font-size: 14px; }
 .delete-confirm-actions { display: flex; align-items: center; gap: 14px; }
+
+/* --- upload progress in the corner (every tab except Documents) --- */
+.upload-corner { position: fixed; right: 20px; bottom: 20px; z-index: 70; width: min(340px, calc(100vw - 40px)); padding: 12px 14px; font-family: var(--font-sans); font-size: 13px; box-shadow: 4px 4px 0 var(--blue); display: flex; flex-direction: column; gap: 8px; }
+.upload-corner-head { display: flex; align-items: center; justify-content: space-between; }
+.upload-corner-head .box-label { margin: 0; }
+.upload-corner-head .link { font-size: 18px; text-decoration: none; line-height: 1; }
+.upload-corner-bar { height: 6px; border: 1px solid var(--line); }
+.upload-corner-bar div { height: 100%; background: var(--blue); transition: width 300ms steps(4); }
+.upload-corner-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; max-height: 180px; overflow-y: auto; }
+.upload-corner-list li { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.upload-corner-list a { color: var(--ink); }
+.dot-done { flex: 0 0 8px; height: 8px; background: var(--ink); }
+.dot-failed { flex: 0 0 8px; height: 8px; background: #b3261e; }
+.upload-corner-list .blink { flex: 0 0 8px; }
+.upload-corner-note { font-size: 12px; color: var(--muted); }
+.upload-corner-list li { flex-wrap: wrap; }
+.upload-corner-list .upload-error { flex-basis: 100%; padding-left: 16px; font-size: 12px; }
