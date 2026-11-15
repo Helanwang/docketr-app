@@ -46,6 +46,9 @@ export const DocumentDetailsSchema = z.object({
 
 export type DocumentDetails = z.infer<typeof DocumentDetailsSchema>;
 
+// The model that reads uploads. Opus unless a test asks for another.
+export const UPLOAD_MODEL = "claude-opus-5-5";
+
 export const SUPPORTED_TYPES = [
   "image/jpeg",
   "image/png",
@@ -74,6 +77,7 @@ export async function extractDetails(
   fileBase64: string,
   mediaType: SupportedType,
   existingFolders = "",
+  model: string = UPLOAD_MODEL,
 ): Promise<Extracted> {
   const client = new Anthropic(); // reads ANTHROPIC_API_KEY from .env.local
 
@@ -83,7 +87,7 @@ export async function extractDetails(
       : { type: "image", source: { type: "base64", media_type: mediaType, data: fileBase64 } };
 
   const response = await client.beta.messages.parse({
-    model: "claude-opus-5-5",
+    model,
     max_tokens: 16000,
     // If Claude's safety check declines a document, retry on a backup model automatically.
     betas: ["server-side-fallback-2026-07-01"],
@@ -116,10 +120,14 @@ const DetailsOnlySchema = DocumentDetailsSchema.omit({ full_text: true });
 // Path B (PDFs that carry their own text): the text is pulled out for free (lib/pdf-text.ts),
 // and Claude only reads it and writes the short list of details. Writing out a whole document
 // word for word was the most expensive part of an upload; this skips it.
-export async function extractDetailsFromText(text: string, existingFolders = ""): Promise<Extracted> {
+export async function extractDetailsFromText(
+  text: string,
+  existingFolders = "",
+  model: string = UPLOAD_MODEL,
+): Promise<Extracted> {
   const client = new Anthropic();
   const response = await client.beta.messages.parse({
-    model: "claude-opus-5-5",
+    model,
     max_tokens: 16000,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
@@ -153,15 +161,16 @@ export async function readDocument(
   mediaType: SupportedType,
   existingFolders = "",
   prefer: "auto" | "read-file" = "auto",
+  model: string = UPLOAD_MODEL,
 ): Promise<Extracted> {
   if (mediaType === "application/pdf" && prefer === "auto") {
     try {
       const pdf = await pdfText(new Uint8Array(bytes));
-      if (pdf.hasText) return await extractDetailsFromText(pdf.text, existingFolders);
+      if (pdf.hasText) return await extractDetailsFromText(pdf.text, existingFolders, model);
     } catch (e) {
       // A PDF that pdf.js can't open still goes to Claude below.
       console.error("PDF text copy failed:", e instanceof Error ? e.message : e);
     }
   }
-  return extractDetails(bytes.toString("base64"), mediaType, existingFolders);
+  return extractDetails(bytes.toString("base64"), mediaType, existingFolders, model);
 }

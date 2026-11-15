@@ -17,7 +17,8 @@ export async function POST(request: Request) {
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
 
-  const { id } = (await request.json().catch(() => ({}))) as { id?: string };
+  // compare: "path" = old way vs new way (both Opus); "model" = new way with Opus vs Sonnet.
+  const { id, compare = "path" } = (await request.json().catch(() => ({}))) as { id?: string; compare?: string };
   const { data: doc } = await supabase.from("documents").select("title, file_path, mime_type").eq("id", id).single();
   if (!doc) return NextResponse.json({ error: "Not found." }, { status: 404 });
 
@@ -27,11 +28,20 @@ export async function POST(request: Request) {
   const type = doc.mime_type as SupportedType;
 
   const pdf = type === "application/pdf" ? await pdfText(new Uint8Array(bytes)) : null;
-  const attempt = (prefer: "auto" | "read-file") =>
-    readDocument(bytes, type, "", prefer).catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
-  const [oldWay, newWay] = await Promise.all([attempt("read-file"), attempt("auto")]);
-  // Claude Opus 5.5: $4 per million tokens read, $20 per million written.
-  const cost = (u: { input_tokens: number; output_tokens: number }) => (u.input_tokens * 4 + u.output_tokens * 20) / 1e6;
+  const attempt = (prefer: "auto" | "read-file", model = "claude-opus-5-5") =>
+    readDocument(bytes, type, "", prefer, model).catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
+  const [oldWay, newWay] =
+    compare === "model"
+      ? await Promise.all([attempt("auto", "claude-opus-5-5"), attempt("auto", "claude-sonnet-5-5")])
+      : await Promise.all([attempt("read-file"), attempt("auto")]);
+  // Per million tokens: Opus 5.5 $4 read / $20 written; Sonnet 5.5 $2 / $10.
+  const price = (m: string) => (m.startsWith("claude-sonnet") ? [2, 10] : [4, 20]);
+  const sideModel = (side: "old" | "new") => (compare === "model" && side === "new" ? "claude-sonnet-5-5" : "claude-opus-5-5");
+  let currentSide: "old" | "new" = "old";
+  const cost = (u: { input_tokens: number; output_tokens: number }) => {
+    const [a, b] = price(sideModel(currentSide));
+    return (u.input_tokens * a + u.output_tokens * b) / 1e6;
+  };
   const brief = (r: Awaited<ReturnType<typeof readDocument>> | { error: string }) =>
     "error" in r ? r : {
     mode: r.mode,
@@ -48,7 +58,8 @@ export async function POST(request: Request) {
     title: doc.title,
     pages: pdf?.pages,
     pdfHasText: pdf?.hasText,
-    old: brief(oldWay),
-    new: brief(newWay),
+    compare,
+    old: ((currentSide = "old"), brief(oldWay)),
+    new: ((currentSide = "new"), brief(newWay)),
   });
 }
