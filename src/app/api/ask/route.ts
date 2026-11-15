@@ -205,11 +205,13 @@ export async function POST(request: Request) {
     // skip History, to compare answer quality and cost between models.
     const testModel =
       process.env.NODE_ENV !== "production" && TEST_MODELS.includes(body?.test_model) ? (body.test_model as string) : null;
-    const model = testModel ?? "claude-opus-5-5";
+    // Sonnet answers first (about half Opus's price, tested 2026-11-14); Opus is the backup when
+    // Sonnet's answer has no sources or leaks its own working text (see below).
+    const primaryModel = testModel ?? "claude-sonnet-5-5";
+    const BACKUP_MODEL = "claude-opus-5-5";
     // Server-side fallback on a refusal exists for Opus/Sonnet; Haiku has none.
-    const fallback = model.startsWith("claude-haiku")
-      ? {}
-      : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const };
+    const fallbackFor = (m: string) =>
+      m.startsWith("claude-haiku") ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const };
     const SYSTEM = `You answer questions about one person's saved personal documents (leases, bills, receipts, letters, warranties). Answer only from the documents provided. Keep answers very short and easy to scan: start with a one-line direct answer, with no preamble, no restating the question, and no extra background. Answer only what was asked: don't add related facts the question didn't ask for. If the question genuinely needs more than one fact, put each fact on its own line as a short bullet ("- "), one fact per line. Only add a line if the person must act on something time-sensitive. Use plain words.
 
 Sources: back each fact with the exact line from the document that states that fact's value (for "which college am I in", the line naming the school and college; for "how much was my deposit", the line with the amount). Never cite a page title, header, timestamp, label, or nearby line in place of the line that actually contains the answer. The direct answer on the first line must always have its own source attached to that sentence itself. Every separate fact or value in the answer needs its own source, even inside one sentence: "You're at UC Berkeley, in the College of Letters & Science" states two facts (the school and the college), so cite the line naming the school right after "UC Berkeley" and the line naming the college right after "College of Letters & Science". Never leave a name, date, amount, or number in the answer without a source. Never repeat the answer as a second list of raw document lines just to attach sources; if the question has one answer, the whole reply is that one cited sentence. Don't say where the information came from in the answer text (no "this is based on your..."); the sources already show that. Write the answer as a natural sentence in normal capitalization (for example "You're at UC Berkeley, in the College of Letters & Science."), not by pasting the document's raw wording, labels, or ALL-CAPS text into the sentence. If the documents don't contain the answer, say so clearly and don't guess. When a date is relative (like "within 30 days"), say what it is relative to. Today's date is ${new Date().toISOString().slice(0, 10)}.`;
@@ -217,11 +219,11 @@ Sources: back each fact with the exact line from the document that states that f
     // One answer from the main model, turned into pieces of text with the passages they came from.
     // Safety filter: a source must share at least one real word or number with the text it's
     // attached to. That drops "random" quotes (a header or a nearby line) that don't show the answer.
-    const answerOnce = async (reminder?: string) => {
+    const answerOnce = async (model: string, reminder?: string) => {
       const response = await client.beta.messages.create({
         model,
         max_tokens: 4000,
-        ...fallback,
+        ...fallbackFor(model),
         output_config: { effort: "medium" },
         // The instructions are identical for every question, so Claude can reuse its reading of
         // them for a few minutes at about 1/20 of the price (prompt caching). The documents differ
@@ -249,23 +251,29 @@ Sources: back each fact with the exact line from the document that states that f
       return { response, parts, raw };
     };
 
-    let { response, parts, raw } = await answerOnce();
+    let { response, parts, raw } = await answerOnce(primaryModel);
+    const firstUsage = response.usage;
     if (response.stop_reason === "refusal") return fail("Claude declined to answer that.", 400);
 
-    // Retry once if the answer came back with no sources at all (and isn't a "couldn't find it"),
-    // because an answer people can't check against their documents isn't good enough.
+    // Backup: re-ask Opus once when the first answer (a) has no sources at all and isn't a
+    // "couldn't find it", or (b) leaks the model's own working text ("Let me restate this…").
     let retried = false;
-    // (Test-only: `test_force_retry` pretends the first answer had no sources, to check the retry.)
+    let backupUsage: typeof firstUsage | null = null;
+    const allText = parts.map((p) => p.text).join(" ");
+    // (Test-only: `test_force_retry` pretends the first answer had no sources, to check the backup.)
     const noSources = parts.every((p) => p.sources.length === 0) || (Boolean(testModel) && body?.test_force_retry === true);
     const notFound = /couldn.t find|can.t find|could not find|don.t (?:mention|contain|show|include)|doesn.t (?:mention|contain|show|include)|no (?:mention|record)|not (?:mentioned|in your)/i.test(
-      parts.map((p) => p.text).join(" "),
+      allText,
     );
-    if (noSources && !notFound) {
+    const leaked = /\blet me (?:restate|rephrase|rewrite|re-?answer|try again|correct)|required (?:natural )?form|as instructed|per the instructions/i.test(allText);
+    if ((noSources && !notFound) || leaked) {
       retried = true;
       const second = await answerOnce(
-        "Your previous answer had no sources. Answer again, and attach a citation from the documents to every fact.",
+        BACKUP_MODEL,
+        noSources ? "Your previous answer had no sources. Answer again, and attach a citation from the documents to every fact." : undefined,
       );
-      if (second.response.stop_reason !== "refusal" && second.parts.some((p) => p.sources.length > 0)) {
+      backupUsage = second.response.usage;
+      if (second.response.stop_reason !== "refusal" && (leaked || second.parts.some((p) => p.sources.length > 0))) {
         ({ response, parts, raw } = second);
       }
     }
@@ -293,7 +301,9 @@ Sources: back each fact with the exact line from the document that states that f
         parts,
         backfilled,
         model: response.model,
-        usage: response.usage,
+        usage: firstUsage,
+        firstModel: primaryModel,
+        backupUsage,
         retried,
         quickFailed,
         raw,
