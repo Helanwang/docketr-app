@@ -60,16 +60,33 @@ export default async function PlanPage() {
           </span>
         </section>
 
-        <section className="box plan plus">
-          <span className="box-label">DOCKETR PLUS</span>
+        <section className="box plan">
+          <span className="box-label">PLUS · MONTHLY</span>
           <div className="plan-price">
             ${PLUS_PRICE}
             <span>/month</span>
           </div>
+          <span className="muted plan-yearly">Billed monthly</span>
+          <ul className="plan-list plus-list">
+            {PLUS.map((f) => (
+              <li key={f}>{f}</li>
+            ))}
+          </ul>
+          <button className="btn plan-btn" disabled>
+            Coming soon
+          </button>
+        </section>
+
+        <section className="box plan plus">
+          <span className="box-label">PLUS · YEARLY · BEST VALUE</span>
+          <div className="plan-price">
+            ${PLUS_YEARLY}
+            <span>/year</span>
+          </div>
           <span className="muted plan-yearly">
-            or ${PLUS_YEARLY}/year, save ${PLUS_PRICE * 12 - PLUS_YEARLY}
+            About ${(PLUS_YEARLY / 12).toFixed(2)}/month · save ${PLUS_PRICE * 12 - PLUS_YEARLY}
           </span>
-          <ul className="plan-list">
+          <ul className="plan-list plus-list">
             {PLUS.map((f) => (
               <li key={f}>{f}</li>
             ))}
