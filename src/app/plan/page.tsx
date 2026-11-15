@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 const PLUS_PRICE = 7; // dollars per month
 const PLUS_YEARLY = 50; // dollars per year (saves $34 vs paying monthly)
-const FREE_LIMIT = 10; // documents
+const FREE_LIMIT = 2; // documents
 
 const FREE = [
   `Up to ${FREE_LIMIT} documents`,
@@ -56,7 +56,9 @@ export default async function PlanPage() {
             <div style={{ width: `${Math.min(100, (used / FREE_LIMIT) * 100)}%` }} />
           </div>
           <span className="muted plan-used">
-            {used} of {FREE_LIMIT} documents used
+            {used > FREE_LIMIT
+              ? `${used} documents · over the free limit of ${FREE_LIMIT}`
+              : `${used} of ${FREE_LIMIT} documents used`}
           </span>
         </section>
 
