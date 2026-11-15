@@ -2,6 +2,7 @@ import Link from "next/link";
 // One extracted detail (label, value, and the exact source line). Shared by pages.
 import type { DocumentDetails } from "@/lib/extract";
 import { Nav } from "./nav";
+import { SidebarUploads } from "./upload-manager";
 
 export type DetailItem = DocumentDetails["details"][number];
 
@@ -58,6 +59,7 @@ export function Header({ email }: { email?: string }) {
         <span className="wordmark">docketr</span>
       </Link>
       <Nav />
+      <SidebarUploads />
       <div className="side-foot">
         <Link href="/privacy" className="link">Privacy</Link>
         <span className="side-email" title={email}>{email}</span>

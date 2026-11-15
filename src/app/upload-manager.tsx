@@ -4,7 +4,7 @@
 // tabs, and their progress can be shown anywhere. The Documents page's upload box starts uploads
 // here; a small progress box in the corner shows them on every other tab.
 // (Reloading or closing the browser still stops an upload that's in progress.)
-import { createContext, useCallback, useContext, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { prepareFile } from "@/lib/image";
@@ -157,51 +157,66 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
   return (
     <UploadContext.Provider value={{ busy, items, notice, error, start, clear }}>
       {children}
-      {/* The Documents page shows progress in its own upload box; everywhere else, the corner box. */}
-      {pathname !== "/" && <UploadCorner />}
     </UploadContext.Provider>
   );
 }
 
-// Small progress box in the bottom corner, on every tab except Documents.
-function UploadCorner() {
+// Compact upload status in the left sidebar (under the menu), on every tab. It never covers
+// page content. Finished uploads clear themselves after a short while unless something failed.
+export function SidebarUploads() {
   const { busy, items, notice, error, clear } = useUploads();
-  if (items.length === 0 && !notice && !error) return null;
-  const finished = items.filter((i) => i.status === "done" || i.status === "failed").length;
-  const failed = items.filter((i) => i.status === "failed").length;
+  const done = items.filter((i) => i.status === "done");
+  const failed = items.filter((i) => i.status === "failed");
+  const finished = done.length + failed.length;
 
-  return (
-    <div className="box upload-corner" role="status" aria-live="polite">
-      <div className="upload-corner-head">
-        <span className="box-label">
-          {busy ? `UPLOADING · ${finished} OF ${items.length}` : items.length ? `UPLOADED · ${items.length - failed} OF ${items.length}` : "UPLOAD"}
+  useEffect(() => {
+    if (busy || items.length === 0 || failed.length > 0 || error) return;
+    const t = setTimeout(clear, notice ? 20000 : 12000);
+    return () => clearTimeout(t);
+  }, [busy, items.length, failed.length, error, notice, clear]);
+
+  if (busy) {
+    return (
+      <div className="side-upload" role="status" aria-live="polite">
+        <span className="side-upload-line">
+          <span className="blink" aria-hidden />
+          {items.length === 1 ? "Reading 1 document…" : `Uploading ${Math.min(finished + 1, items.length)} of ${items.length}`}
         </span>
-        {!busy && (
-          <button type="button" className="link" onClick={clear} aria-label="Close">
-            ×
-          </button>
-        )}
-      </div>
-      {busy && (
-        <div className="upload-corner-bar" aria-hidden>
-          <div style={{ width: `${items.length ? Math.max(6, (finished / items.length) * 100) : 6}%` }} />
+        <div className="side-upload-bar" aria-hidden>
+          <div style={{ width: `${Math.max(8, (finished / Math.max(1, items.length)) * 100)}%` }} />
         </div>
+      </div>
+    );
+  }
+  if (items.length === 0 && !notice && !error) return null;
+
+  const viewHref = done.length === 1 && done[0].id ? `/documents/${done[0].id}` : "/";
+  return (
+    <div className="side-upload" role="status" aria-live="polite">
+      {done.length > 0 && (
+        <Link href={viewHref} className="side-upload-line" onClick={() => failed.length === 0 && clear()}>
+          <span className="dot-done" aria-hidden />
+          {done.length === 1 ? "1 document filed" : `${done.length} documents filed`} · View
+        </Link>
       )}
-      <ul className="upload-corner-list">
-        {items.map((it, i) => (
-          <li key={i} className={it.status}>
-            <span className={it.status === "reading" || it.status === "waiting" ? "blink" : it.status === "done" ? "dot-done" : "dot-failed"} aria-hidden />
-            {it.status === "done" && it.id ? (
-              <Link href={`/documents/${it.id}`}>{it.name}</Link>
-            ) : (
-              <span>{it.name}</span>
-            )}
-            {it.error && <span className="upload-error">{it.error}</span>}
-          </li>
-        ))}
-      </ul>
-      {notice && <p className="upload-corner-note">{notice}</p>}
-      {error && <p className="upload-error">{error}</p>}
+      {failed.length > 0 && (
+        <Link href="/" className="side-upload-line is-failed">
+          <span className="dot-failed" aria-hidden />
+          {failed.length === 1 ? "1 couldn't be read" : `${failed.length} couldn't be read`} · Details
+        </Link>
+      )}
+      {notice && (
+        <Link href="/" className="side-upload-line">
+          <span className="blink" aria-hidden />
+          Filing in the background
+        </Link>
+      )}
+      {error && <span className="side-upload-line is-failed">{error}</span>}
+      {(failed.length > 0 || error) && (
+        <button type="button" className="link side-upload-clear" onClick={clear}>
+          Dismiss
+        </button>
+      )}
     </div>
   );
 }
