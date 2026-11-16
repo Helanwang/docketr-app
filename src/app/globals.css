@@ -823,3 +823,6 @@ a.row:active { transform: translate(1px, 1px); box-shadow: 2px 2px 0 var(--ink);
 .chat-thread > .chat-turn + .chat-turn { margin-top: 22px; padding-top: 22px; border-top: 1px solid rgba(11, 11, 11, 0.12); }
 .askh-main .chat > .chat-turn.box { padding-top: 4px; }
 .askh-main .chat-turn .askh-foot { margin-top: 4px; }
+
+/* The short intro line under each tab: small and quiet, same family as the rest of the text */
+.wrap:has(> .sidebar) > .sub { margin: 6px 0 0; max-width: 640px; font-family: var(--font-sans); font-size: 13px; line-height: 1.55; color: var(--muted); }

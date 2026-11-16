@@ -70,7 +70,6 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     <main className="wrap">
       <Header email={auth.user.email} />
       <Link href="/settings" className="link">← Settings</Link>
-      <h1 className="page-title">Plan</h1>
       <p className="sub">One plan with everything included, billed monthly. There is no free plan, and you can cancel anytime.</p>
 
       {upgraded && plan.kind === "plus" && (

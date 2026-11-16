@@ -48,7 +48,6 @@ export default async function RemindersPage() {
   return (
     <main className="wrap">
       <Header email={auth.user.email} />
-      <h1 className="page-title">Reminders</h1>
       <p className="sub">
         Docketr emails you 7 days and 1 day before each deadline and key date it found (like an expiry or an appointment), around 8–9am Pacific, with the
         exact line from your document. Mark a deadline done and it stops reminding you.

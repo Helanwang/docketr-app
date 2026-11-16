@@ -48,7 +48,6 @@ export default async function SettingsPage() {
   return (
     <main className="wrap">
       <Header email={auth.user.email} />
-      <h1 className="page-title">Settings</h1>
       <p className="sub">Your account, reminders, plan, shared links and data.</p>
 
       <section className="results histlist">
