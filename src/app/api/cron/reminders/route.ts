@@ -4,6 +4,7 @@
 
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getPlan, hasAccess } from "@/lib/plan";
 import { buildEmail, dedupeDeadlines, deadlinesOf, sendEmail, statusMapOf, tierFor, today, type Deadline, type StatusRow } from "@/lib/reminders";
 
 export const runtime = "nodejs";
@@ -83,6 +84,9 @@ export async function GET(request: Request) {
     const { data: u } = await admin.auth.admin.getUserById(userId);
     const to = u?.user?.email;
     if (!to) continue;
+    // Reminders are part of the paid plan: nothing is sent when there's no active plan.
+    // (If Stripe can't be reached, getPlan says "no plan", so a reminder is skipped rather than guessed.)
+    if (!hasAccess(await getPlan({ id: userId, email: to }))) continue;
     const error = await sendEmail(to, buildEmail(due.map((d) => d.item)));
     if (error) {
       console.error("Reminder email failed:", error);

@@ -8,6 +8,8 @@ import { PendingUploads } from "./pending-uploads";
 import { DocumentList, type ListDoc } from "./document-list";
 import { Footer } from "./footer";
 import { FirstRun } from "./first-run";
+import { PlanRequired } from "./plan-required";
+import { getPlan, hasAccess } from "@/lib/plan";
 import { splitArea } from "@/lib/organize";
 
 export const dynamic = "force-dynamic";
@@ -94,6 +96,9 @@ export default async function Home() {
     .order("created_at", { ascending: true });
   const pending = (pendingRows ?? []) as { id: string; file_name: string; status: "reading" | "failed"; error: string | null }[];
 
+  // No plan, no uploads: show how to start one instead of the upload box.
+  const canUse = hasAccess(await getPlan(auth.user));
+
   return (
     <main className="wrap">
       <Header email={auth.user.email} />
@@ -103,10 +108,16 @@ export default async function Home() {
         out the dates, amounts, names and deadlines, with the exact line each one came from.
       </p>
 
-      {listDocs.length === 0 && pending.length === 0 && <FirstRun />}
+      {!canUse ? (
+        <PlanRequired hasDocs={listDocs.length > 0} />
+      ) : (
+        <>
+          {listDocs.length === 0 && pending.length === 0 && <FirstRun />}
 
-      <Uploader />
-      <PendingUploads items={pending} />
+          <Uploader />
+          <PendingUploads items={pending} />
+        </>
+      )}
 
       <DocumentList docs={listDocs} />
 

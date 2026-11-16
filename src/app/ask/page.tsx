@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
 import { Header } from "../detail";
 import { AskWithHistory } from "../ask-history";
+import { CREDITS_PER_QUESTION, getPlan } from "@/lib/plan";
+import { getUsage } from "@/lib/usage";
 import type { Part } from "../answer-view";
 
 export const dynamic = "force-dynamic";
@@ -106,11 +108,22 @@ export default async function AskPage() {
     .order("created_at", { ascending: false })
     .limit(200);
 
+  // A line about the plan and the monthly question limit, shown above the conversation.
+  const plan = await getPlan(auth.user);
+  const usage = plan.kind === "plus" ? await getUsage(supabase) : null;
+  const note =
+    plan.kind === "none"
+      ? "You need an active plan to ask questions. Start one in Settings (Plan)."
+      : usage
+        ? `${usage.left} of ${usage.total} credits left this month (a question uses ${CREDITS_PER_QUESTION}). They reset ${usage.resets}.`
+        : "";
+
   return (
     <main className="wrap wide ask-page">
       <Header email={auth.user.email} />
       <AskWithHistory
         hasDocs={list.length > 0}
+        note={note}
         suggestions={suggestions(list)}
         items={(past ?? []).map((q) => ({
           id: q.id as string,

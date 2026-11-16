@@ -2,7 +2,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
-import { FREE_LIMIT, getPlan } from "@/lib/plan";
+import { CREDITS_PER_QUESTION, CREDITS_PER_UPLOAD, USD_PER_CREDIT, getPlan, isUnlimited } from "@/lib/plan";
+import { getUsage, monthStart } from "@/lib/usage";
+import { costSummary } from "@/lib/cost-summary";
 import { resendReady } from "@/lib/reminders";
 import { Header } from "../detail";
 import { Footer } from "../footer";
@@ -20,20 +22,29 @@ export default async function SettingsPage() {
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) redirect("/login");
 
-  const [{ count }, { data: profile, error: profileError }, plan] = await Promise.all([
+  const [{ count }, { data: profile, error: profileError }, plan, usage] = await Promise.all([
     supabase.from("documents").select("id", { count: "exact", head: true }),
     supabase.from("profiles").select("reminders_enabled").maybeSingle(),
     getPlan(auth.user),
+    getUsage(supabase),
   ]);
   const docs = count ?? 0;
+  // Owner only (emails in UNLIMITED_EMAILS): what Claude really cost, from the cost log (update-17).
+  const isOwner = isUnlimited(auth.user.email);
+  const costs = isOwner ? await costSummary(supabase) : null;
+  const costsMonth = isOwner ? await costSummary(supabase, monthStart()) : null;
+  const usd = (n: number) => `$${n.toFixed(n < 1 ? 3 : 2)}`;
+  const avg = (l: { count: number; total: number }) => (l.count ? usd(l.total / l.count) : "n/a");
+  // One credit is worth USD_PER_CREDIT of real cost. "Covered 2.1x" = the credits charged are worth 2.1x the real cost.
+  const coverage = (l: { count: number; total: number }, charged: number) =>
+    l.count && l.total > 0 ? ` · real cost is ${(l.total / l.count / USD_PER_CREDIT).toFixed(1)} credits' worth, so covered ${((charged * USD_PER_CREDIT) / (l.total / l.count)).toFixed(1)}x` : "";
   const google = auth.user.app_metadata?.provider === "google" || auth.user.identities?.some((i) => i.provider === "google");
   const planText =
     plan.kind === "owner"
-      ? "Owner account (no document limit)"
+      ? "Owner account (no plan needed, no limits)"
       : plan.kind === "plus"
-        ? `Docketr Plus (${plan.billing})${plan.cancelling ? `, ends ${plan.renews ?? "at period end"}` : plan.renews ? `, renews ${plan.renews}` : ""}`
-        : `Free: ${docs} of ${FREE_LIMIT} documents used`;
-
+        ? `Docketr (${plan.billing})${plan.cancelling ? `, ends ${plan.renews ?? "at period end"}` : plan.renews ? `, renews ${plan.renews}` : ""}`
+        : "No active plan";
   return (
     <main className="wrap">
       <Header email={auth.user.email} />
@@ -77,6 +88,14 @@ export default async function SettingsPage() {
               <span className="set-key">Your plan</span>
               <span className="set-val">{planText}</span>
             </div>
+            {plan.kind === "plus" && usage && (
+              <div className="set-row">
+                <span className="set-key">Used</span>
+                <span className="set-val">
+                  {usage.used} of {usage.total} credits this month · {usage.left} left (resets {usage.resets})
+                </span>
+              </div>
+            )}
             <div className="set-row">
               <span className="set-key">Billing</span>
               <span className="set-val set-actions">
@@ -86,11 +105,46 @@ export default async function SettingsPage() {
                     <Link href="/plan" className="link">Compare plans</Link>
                   </>
                 ) : (
-                  <Link href="/plan" className="link">See plans and upgrade</Link>
+                  <Link href="/plan" className="link">Choose a plan</Link>
                 )}
               </span>
             </div>
           </div>
+
+          {isOwner && (
+            <>
+              <div className="histlist-section"><h3>YOUR AI COSTS (OWNER ONLY)</h3></div>
+              <div className="box set-box">
+                {!costs ? (
+                  <p className="muted set-note">The cost log isn&apos;t set up yet. Run supabase/update-17-costs.sql in Supabase. After that, every upload and question is recorded here with its real cost.</p>
+                ) : (
+                  <>
+                    <div className="set-row">
+                      <span className="set-key">Per upload</span>
+                      <span className="set-val">{avg(costs.upload)} real cost · {costs.upload.count} so far · {usd(costs.upload.total)} total</span>
+                    </div>
+                    <div className="set-row">
+                      <span className="set-key">Credits charged</span>
+                      <span className="set-val">{CREDITS_PER_UPLOAD} per upload{coverage(costs.upload, CREDITS_PER_UPLOAD)}</span>
+                    </div>
+                    <div className="set-row">
+                      <span className="set-key">Per question</span>
+                      <span className="set-val">{avg(costs.question)} real cost · {costs.question.count} so far · {usd(costs.question.total)} total</span>
+                    </div>
+                    <div className="set-row">
+                      <span className="set-key">Credits charged</span>
+                      <span className="set-val">{CREDITS_PER_QUESTION} per question{coverage(costs.question, CREDITS_PER_QUESTION)}</span>
+                    </div>
+                    <div className="set-row">
+                      <span className="set-key">This month</span>
+                      <span className="set-val">{usd((costsMonth?.upload.total ?? 0) + (costsMonth?.question.total ?? 0) + (costsMonth?.other.total ?? 0))} on your account</span>
+                    </div>
+                    <p className="muted set-note">People only ever see credits, never dollars. A credit is worth about {(USD_PER_CREDIT * 100).toFixed(1)}¢ of real cost (the $4.26 safeguard spread over 100 credits). &quot;Covered 2x&quot; or more means the credits charged are worth at least twice what the call really cost you. Under 1x means that action loses money, so raise its credits.</p>
+                  </>
+                )}
+              </div>
+            </>
+          )}
 
           <SharedLinks />
 

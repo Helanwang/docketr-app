@@ -4,7 +4,7 @@
 
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { PLUS_PRICE, PLUS_YEARLY, findOrCreateCustomer, getPlan, stripe, stripeReady, stripeTestMode } from "@/lib/plan";
+import { PLUS_PRICE, findOrCreateCustomer, getPlan, stripe, stripeReady, stripeTestMode } from "@/lib/plan";
 
 export const runtime = "nodejs";
 
@@ -17,8 +17,8 @@ export async function POST(request: Request) {
   if (!auth.user) return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
 
   const { billing } = (await request.json().catch(() => ({}))) as { billing?: string };
-  if (billing !== "monthly" && billing !== "yearly") {
-    return NextResponse.json({ error: "Pick monthly or yearly." }, { status: 400 });
+  if (billing !== "monthly") {
+    return NextResponse.json({ error: "Docketr is billed monthly." }, { status: 400 });
   }
 
   const plan = await getPlan(auth.user);
@@ -37,8 +37,8 @@ export async function POST(request: Request) {
           quantity: 1,
           price_data: {
             currency: "usd",
-            unit_amount: (billing === "yearly" ? PLUS_YEARLY : PLUS_PRICE) * 100, // in cents
-            recurring: { interval: billing === "yearly" ? "year" : "month" },
+            unit_amount: PLUS_PRICE * 100, // in cents
+            recurring: { interval: "month" },
             product_data: { name: `Docketr Plus (${billing})` },
           },
         },

@@ -10,7 +10,7 @@ import { AnswerView } from "./answer-view";
 import { DeleteQuestion } from "./history/delete-question";
 import { SECTIONS, plain, section, tidyQuestion, when, type HistoryItem } from "./history/history-list";
 
-export function AskWithHistory({ hasDocs, suggestions, items }: { hasDocs: boolean; suggestions: string[]; items: HistoryItem[] }) {
+export function AskWithHistory({ hasDocs, suggestions, items, note }: { hasDocs: boolean; suggestions: string[]; items: HistoryItem[]; note?: string }) {
   const router = useRouter();
   const [selected, setSelected] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -71,6 +71,7 @@ export function AskWithHistory({ hasDocs, suggestions, items }: { hasDocs: boole
       </details>
 
       <div className="askh-main">
+        {note && <p className="askh-note">{note}</p>}
         {current ? (
           <section className="chat">
             <div className="chat-head">

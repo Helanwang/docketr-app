@@ -8,7 +8,8 @@ import { NextResponse } from "next/server";
 import { buildBatchRead, SUPPORTED_TYPES, type SupportedType } from "@/lib/extract";
 import { createClient } from "@/lib/supabase/server";
 import { topicsHint } from "@/lib/organize";
-import { FREE_LIMIT, getPlan } from "@/lib/plan";
+import { getPlan } from "@/lib/plan";
+import { takeQuota } from "@/lib/usage";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -34,16 +35,9 @@ export async function POST(request: Request) {
     if (f.size > MAX_BYTES) return fail(`${f.name} is over 20 MB.`, 400);
   }
 
-  // Free plan: saved documents + files already waiting + these must fit in the limit.
-  if ((await getPlan(auth.user)).kind === "free") {
-    const [{ count: saved }, { count: waiting }] = await Promise.all([
-      supabase.from("documents").select("id", { count: "exact", head: true }),
-      supabase.from("pending_uploads").select("id", { count: "exact", head: true }).eq("status", "reading"),
-    ]);
-    if ((saved ?? 0) + (waiting ?? 0) + files.length > FREE_LIMIT) {
-      return fail(`The free plan keeps up to ${FREE_LIMIT} documents. Upgrade to Docketr Plus in Settings (Plan) for unlimited.`, 403);
-    }
-  }
+  // A plan is needed, and all these files must fit in the upload limit.
+  const quota = await takeQuota(supabase, await getPlan(auth.user), "upload", files.length);
+  if (!quota.ok) return fail(quota.message, quota.status);
 
   const { data: existing } = await supabase.from("documents").select("folder_path");
   const hint = topicsHint((existing ?? []).map((r) => r.folder_path as string[] | null));

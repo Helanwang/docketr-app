@@ -7,7 +7,9 @@ import { NextResponse } from "next/server";
 import { readDocument, SUPPORTED_TYPES, type SupportedType } from "@/lib/extract";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
 import { toFolderPath, topicsHint } from "@/lib/organize";
-import { FREE_LIMIT, getPlan } from "@/lib/plan";
+import { getPlan } from "@/lib/plan";
+import { takeQuota } from "@/lib/usage";
+import { CostTally, recordCost } from "@/lib/claude";
 
 export const runtime = "nodejs";
 export const maxDuration = 120; // reading a long PDF can take a minute
@@ -36,17 +38,10 @@ export async function POST(request: Request) {
   }
   if (file.size > MAX_BYTES) return fail("That file is over 20 MB. Try a smaller photo or PDF.", 400);
 
-  // Free plan limit, checked before Claude reads anything (so no API cost for blocked uploads).
-  const limited = (await getPlan(auth.user)).kind === "free"; // Plus and owner accounts are unlimited
-  if (limited) {
-    const { count } = await supabase.from("documents").select("id", { count: "exact", head: true });
-    if ((count ?? 0) >= FREE_LIMIT) {
-      return fail(
-        `The free plan keeps up to ${FREE_LIMIT} documents. Upgrade to Docketr Plus in Settings (Plan) for unlimited.`,
-        403,
-      );
-    }
-  }
+  // A plan is needed, and the upload limit applies. Checked before Claude reads anything,
+  // so a blocked upload costs nothing.
+  const quota = await takeQuota(supabase, await getPlan(auth.user), "upload");
+  if (!quota.ok) return fail(quota.message, quota.status);
 
   const bytes = Buffer.from(await file.arrayBuffer());
 
@@ -55,7 +50,15 @@ export async function POST(request: Request) {
     const { data: existing } = await supabase.from("documents").select("folder_path");
     const hint = topicsHint((existing ?? []).map((r) => r.folder_path as string[] | null));
     // Text PDFs: free text copy + short details. Photos and scans: Claude reads the file.
-    const { details } = await readDocument(bytes, file.type as SupportedType, hint);
+    // The real dollar cost of reading this file is logged (even if the read fails part-way).
+    const tally = new CostTally();
+    let details: Awaited<ReturnType<typeof readDocument>>["details"];
+    try {
+      ({ details } = await tally.run(() => readDocument(bytes, file.type as SupportedType, hint)));
+    } finally {
+      await tally.settle();
+      await recordCost(supabase, "upload", tally.usd, tally.calls);
+    }
 
     // Each user's files live in their own folder: <user id>/<random id>-<name>
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80);
@@ -94,19 +97,6 @@ export async function POST(request: Request) {
       await supabase.storage.from("documents").remove([filePath]);
       const detail = process.env.NODE_ENV !== "production" ? ` (${insertError?.message})` : "";
       return fail(`Claude read it, but saving the details failed. Check the Supabase setup in README.md.${detail}`, 500);
-    }
-    // Second check: several files read at once can all pass the first check together.
-    // If this save pushed a free account over the limit, undo it.
-    if (limited) {
-      const { count } = await supabase.from("documents").select("id", { count: "exact", head: true });
-      if ((count ?? 0) > FREE_LIMIT) {
-        await supabase.from("documents").delete().eq("id", row.id);
-        await supabase.storage.from("documents").remove([filePath]);
-        return fail(
-          `The free plan keeps up to ${FREE_LIMIT} documents. Upgrade to Docketr Plus in Settings (Plan) for unlimited.`,
-          403,
-        );
-      }
     }
     return NextResponse.json({ id: row.id });
   } catch (error) {

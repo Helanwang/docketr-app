@@ -6,6 +6,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
+import { claudeClient } from "@/lib/claude";
 
 // Top level of the tree. Fixed on purpose, so everyone's tree looks familiar.
 export const AREAS = [
@@ -74,7 +75,7 @@ type Summary = { title: string; document_type: string; summary: string; details:
 
 // For documents uploaded before this feature: work from what we saved, no file re-read.
 export async function organizeFromSummary(doc: Summary, existing: string): Promise<Organized> {
-  const client = new Anthropic();
+  const client = claudeClient();
   const response = await client.beta.messages.parse({
     model: "claude-opus-5-5",
     max_tokens: 2000,

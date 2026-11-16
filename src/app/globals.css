@@ -756,3 +756,49 @@ button:not(:disabled):active, a.btn:active, .drop:active { transform: translateY
 }
 a.row:active { transform: translate(1px, 1px); box-shadow: 2px 2px 0 var(--ink); }
 @media (prefers-reduced-motion: reduce) { button, .btn, a.btn, .drop, a.row { transition: none; } button:active, .btn:active, a.row:active { transform: none !important; } }
+.askh-note { margin: 0 0 10px; font-size: 13px; color: var(--muted); text-align: right; }
+
+/* Files: more compact (smaller boxes and text) */
+.explorer .tree { gap: 8px; }
+.tree-area { padding: 2px 14px; }
+.tree-top > summary { padding: 7px 0; font-size: 14px; }
+.tree-folder > summary { padding: 4px 0; font-size: 13px; gap: 6px; }
+.tree-name { font-size: inherit; }
+.tree-count { font-size: 12px; }
+.tree-kids { padding-left: 12px; padding-bottom: 4px; }
+.tree-top > .tree-kids { padding-left: 13px; }
+.explorer .tree-doc { padding: 3px 0; }
+.explorer .tree-docname, .tree-docname { font-size: 13px; line-height: 1.35; }
+.tree-empty { padding: 3px 0; font-size: 12px; }
+
+/* Files: a clean scrolling list like the History list on Ask (no boxes, no backgrounds) */
+.tree-area { background: none; border: none; box-shadow: none; padding: 0; margin-top: 14px; }
+.tree-area:first-child { margin-top: 0; }
+.explorer .tree { gap: 0; padding: 0 4px 12px 0; }
+@media (min-width: 900px) { .explorer .tree { position: sticky; top: 16px; max-height: calc(100vh - 60px); overflow: auto; } }
+.tree-top > summary { padding: 6px 0 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.tree-top > summary::before { content: "▸" !important; width: 10px !important; height: auto !important; background: none !important; flex: 0 0 auto; font-size: 11px; transform: none !important; }
+.tree-top[open] > summary::before { transform: rotate(90deg) !important; }
+.tree-top > .tree-kids { border-top: none; padding-left: 0; margin-left: 0; }
+.tree-folder > summary { font-size: 13px; padding: 5px 0; }
+.tree-kids { padding-left: 10px; margin-left: 0; }
+.explorer .tree-doc { position: relative; padding: 6px 0 6px 16px; border-top: 1px solid rgba(11, 11, 11, 0.08); }
+.explorer .tree-doc::before { content: ""; position: absolute; left: 0; top: 12px; width: 6px; height: 6px; background: var(--blue); }
+.explorer .tree-doc.active { box-shadow: inset 3px 0 0 var(--blue); background: none; }
+.explorer .tree-doc.active::before { display: none; }
+.explorer .tree-doc.active { padding-left: 16px; }
+
+/* Files: the preview pane is plain too (no box, background or shadow) */
+.preview-pane.box { background: none; border: none; box-shadow: none; padding: 0; }
+.preview-pane .preview-head { padding: 0 0 12px; }
+.preview-pane .preview-foot { padding: 12px 0 0; }
+.preview-pane .preview-empty { padding: 0; }
+.preview-pane .move-panel { padding-left: 0; padding-right: 0; }
+.preview-move { right: 0; top: 0; }
+
+/* Files text matches the History list: 12px area headings, 14px document names, folders 13px bold */
+.tree-top > summary, .tree-top > summary .tree-name { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.tree-top > summary .tree-count { letter-spacing: 0; }
+.explorer .tree-docname, .tree-docname { font-size: 14px; font-weight: 400; line-height: 1.4; }
+.explorer .tree-doc.pinned .tree-docname { font-weight: 600; }
+.tree-top .tree-folder > summary, .tree-top .tree-folder > summary .tree-name { font-size: 13px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--ink); }

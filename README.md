@@ -70,6 +70,8 @@ You do these steps yourself. The free plan is enough.
 3. Add it to `.env.local` as a new line: `RESEND_API_KEY=re_...` then restart the app.
 4. Supabase → SQL Editor: run `supabase/update-6-reminders.sql` (adds the reminder settings and the "already sent" log).
 5. Supabase → SQL Editor: also run `supabase/update-12-deadline-status.sql` (adds Mark done and Snooze).
+   Also run `supabase/update-16-usage.sql`: it counts uploads and questions so the plan credits hold (100 credits a month; a question uses 1, an upload uses 3).
+   Also run `supabase/update-17-costs.sql`: it saves the real dollar cost of every upload and question, and powers the monthly usage budget ($4.26 of real Claude cost per person) and the "Your AI costs" box in Settings. Until it's run, the limits are not enforced.
 6. Open the **Reminders** tab and click **Send test email**.
 
 Online, also set `NEXT_PUBLIC_APP_URL` to your real site address. The buttons in reminder emails use it, and without it they point at localhost.

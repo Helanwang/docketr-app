@@ -8,6 +8,8 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { parseBatchRead } from "@/lib/extract";
 import { saveDocument } from "@/lib/save-document";
+import { costOf } from "@/lib/cost";
+import { recordCost } from "@/lib/claude";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -56,6 +58,8 @@ export async function POST() {
         .eq("status", "reading")
         .select("id");
       if (!claimed?.length) continue; // another check already took it
+      // Log what this reading cost (batch reads are half price). Only the check that claimed it logs it.
+      await recordCost(supabase, "upload", costOf(result.result.message.model, result.result.message.usage, { batch: true }), 1);
       const putBackAsFailed = async (message: string) => {
         failed++;
         await supabase.from("pending_uploads").insert({

@@ -7,6 +7,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { OrganizeFields, ORGANIZE_RULES } from "@/lib/organize";
 import { pdfText } from "@/lib/pdf-text";
+import { claudeClient } from "@/lib/claude";
 
 // The shape we ask Claude to fill in. Zod checks the answer matches it.
 export const DocumentDetailsSchema = z.object({
@@ -83,7 +84,7 @@ export async function extractDetails(
   model: string = UPLOAD_MODEL,
   effort: Effort = UPLOAD_EFFORT,
 ): Promise<Extracted> {
-  const client = new Anthropic(); // reads ANTHROPIC_API_KEY from .env.local
+  const client = claudeClient(); // reads ANTHROPIC_API_KEY from .env.local
 
   const fileBlock: Anthropic.Beta.BetaContentBlockParam =
     mediaType === "application/pdf"
@@ -130,7 +131,7 @@ export async function extractDetailsFromText(
   model: string = UPLOAD_MODEL,
   effort: Effort = UPLOAD_EFFORT,
 ): Promise<Extracted> {
-  const client = new Anthropic();
+  const client = claudeClient();
   const response = await client.beta.messages.parse({
     model,
     max_tokens: 16000,

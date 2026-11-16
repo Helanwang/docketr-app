@@ -7,14 +7,26 @@
 
 import Stripe from "stripe";
 
-export const PLUS_PRICE = 7; // dollars per month
-export const PLUS_YEARLY = 50; // dollars per year (saves $34 vs paying monthly)
-export const FREE_LIMIT = 2; // documents a free account can keep
+// Docketr has one paid plan, monthly only, and no free plan (Helan, 2026-11-15). Prices and limits live here only.
+// People see CREDITS, never dollars: the plan includes 100 credits a month, a question uses 1 and an
+// upload uses 3. Credits are priced to cover real cost with room to spare (see "Your AI costs" in
+// Settings for the comparison). Behind the scenes there is also a dollar safeguard: $15 minus Stripe's
+// fee (about $0.74) leaves $14.26, and the AI work pauses once one person's REAL Claude cost reaches
+// $4.26 in a month. That guarantees at least $10 profit per paying user whatever they do, even if a
+// few huge scans cost more than their credits suggest. Everything resets on the 1st.
+// (A yearly plan can't meet the profit rule at a discount, so there isn't one.)
+export const PLUS_PRICE = 15; // dollars per month
+export const PLUS_CREDITS_PER_MONTH = 100; // credits per calendar month
+export const CREDITS_PER_UPLOAD = 3; // one new document
+export const CREDITS_PER_QUESTION = 1; // one question
+export const PLUS_AI_BUDGET_USD = 4.26; // hidden safeguard: real Claude cost per person per month (src/lib/cost.ts)
+// What one credit is worth in real Claude cost when the safeguard is fully used (about 4.3 cents).
+export const USD_PER_CREDIT = PLUS_AI_BUDGET_USD / PLUS_CREDITS_PER_MONTH;
 
 export type Billing = "monthly" | "yearly";
-export type Plan = { kind: "owner" } | { kind: "free" } | { kind: "plus"; billing: Billing; renews: string | null; cancelling: boolean };
+export type Plan = { kind: "owner" } | { kind: "none" } | { kind: "plus"; billing: Billing; renews: string | null; cancelling: boolean };
 
-// Accounts that skip the free limit (the owner, for testing). Comma-separated emails in
+// Accounts that skip the plan and limits (the owner, for testing). Comma-separated emails in
 // .env.local, e.g. UNLIMITED_EMAILS=me@example.com,friend@example.com
 export function isUnlimited(email: string | undefined | null): boolean {
   if (!email) return false;
@@ -50,7 +62,7 @@ export async function findOrCreateCustomer(user: User): Promise<Stripe.Customer>
 
 // Checks Stripe first, so the owner can also try paying in test mode and see Plus.
 export async function getPlan(user: User): Promise<Plan> {
-  const fallback: Plan = isUnlimited(user.email) ? { kind: "owner" } : { kind: "free" };
+  const fallback: Plan = isUnlimited(user.email) ? { kind: "owner" } : { kind: "none" };
   if (!stripeReady()) return fallback;
   try {
     const customer = await findCustomer(user);
@@ -73,3 +85,6 @@ export async function getPlan(user: User): Promise<Plan> {
     return fallback;
   }
 }
+
+// Can this account upload, ask and get reminders? Owner and paying accounts only.
+export const hasAccess = (plan: Plan) => plan.kind !== "none";

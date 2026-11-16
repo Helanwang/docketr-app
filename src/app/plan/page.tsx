@@ -1,28 +1,32 @@
-// The Plan page (opened from Settings): Free vs Docketr Plus ($7/month or $50/year).
-// "Upgrade" opens Stripe Checkout; "Manage or cancel" opens Stripe's billing portal.
-// Which plan someone is on comes from Stripe (src/lib/plan.ts).
-// The free limit is enforced in /api/extract. Accounts in UNLIMITED_EMAILS skip it.
+// The Plan page (opened from Settings): one paid plan, Docketr, $15/month. No free plan, no yearly plan.
+// "Start" opens Stripe Checkout; "Manage or cancel" opens Stripe's billing portal.
+// Which plan someone is on comes from Stripe (src/lib/plan.ts). Limits are enforced in src/lib/usage.ts.
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
 import { Header } from "../detail";
 import { Footer } from "../footer";
-import { FREE_LIMIT, PLUS_PRICE, PLUS_YEARLY, getPlan, stripeReady, stripeTestMode, type Billing } from "@/lib/plan";
+import {
+  PLUS_PRICE,
+  CREDITS_PER_QUESTION,
+  CREDITS_PER_UPLOAD,
+  PLUS_CREDITS_PER_MONTH,
+  getPlan,
+  stripeReady,
+  stripeTestMode,
+  type Billing,
+} from "@/lib/plan";
+import { getUsage } from "@/lib/usage";
 import { PlanButton } from "./plan-button";
 
 export const dynamic = "force-dynamic";
 
-const FREE = [
-  `Up to ${FREE_LIMIT} documents`,
-  "Auto-named and filed into folders",
-  "Ask questions, answered with the source line",
-  "Upload several files at once",
-];
-
-const PLUS = [
-  "Unlimited documents",
-  "Everything in Free",
-  "Email reminders 7 days and 1 day before each deadline",
+const INCLUDED = [
+  "Every document read, named and filed into folders, with the exact line each detail came from",
+  `${PLUS_CREDITS_PER_MONTH} credits a month to use however you like`,
+  `A question uses ${CREDITS_PER_QUESTION} credit and a new document uses ${CREDITS_PER_UPLOAD} (about ${Math.floor(PLUS_CREDITS_PER_MONTH / CREDITS_PER_UPLOAD)} documents, or ${Math.floor(PLUS_CREDITS_PER_MONTH / CREDITS_PER_QUESTION)} questions, or a mix)`,
+  "Email reminders 7 days and 1 day before each deadline and key date",
+  "Download or delete everything any time",
   "Cancel anytime",
 ];
 
@@ -33,9 +37,8 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   if (!auth.user) redirect("/login");
 
   const { upgraded } = await searchParams;
-  const { count } = await supabase.from("documents").select("id", { count: "exact", head: true });
-  const used = count ?? 0;
   const plan = await getPlan(auth.user);
+  const usage = plan.kind === "plus" ? await getUsage(supabase) : null;
   const payReady = stripeReady();
 
   // The button at the bottom of each Plus box.
@@ -59,23 +62,25 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         </button>
       );
     }
-    return <PlanButton action="checkout" billing={billing} label={`Upgrade ${billing}`} />;
+    return <PlanButton action="checkout" billing={billing} label={billing === "yearly" ? "Start yearly" : "Start monthly"} />;
   }
 
-  const yours = (b: Billing) => plan.kind === "plus" && plan.billing === b;
 
   return (
     <main className="wrap">
       <Header email={auth.user.email} />
       <Link href="/settings" className="link">← Settings</Link>
       <h1 className="page-title">Plan</h1>
-      <p className="sub">Start free. Upgrade when your papers outgrow it.</p>
+      <p className="sub">One plan with everything included, billed monthly. There is no free plan, and you can cancel anytime.</p>
 
       {upgraded && plan.kind === "plus" && (
-        <div className="box plan-note">Welcome to Docketr Plus. You now have unlimited documents.</div>
+        <div className="box plan-note">Welcome to Docketr. You can upload and ask now.</div>
       )}
       {upgraded && plan.kind !== "plus" && (
         <div className="box plan-note">Payment received. It can take a few seconds to show here, so refresh in a moment.</div>
+      )}
+      {plan.kind === "none" && !upgraded && (
+        <div className="box plan-note">You don&apos;t have an active plan yet. Pick one to upload documents and ask questions. You can still view, download and delete what you saved.</div>
       )}
       {payReady && stripeTestMode() && (
         <p className="muted plan-test">
@@ -83,65 +88,29 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         </p>
       )}
 
+      {plan.kind === "owner" && <p className="muted plan-used">Your account is the owner account: no plan needed, no limits.</p>}
+      {usage && (
+        <p className="muted plan-used">
+          Credits this month: {usage.used} of {usage.total} used · {usage.left} left (they reset {usage.resets}).
+        </p>
+      )}
+
       <div className="plans">
         <section className="box plan">
-          <span className="box-label">FREE{plan.kind === "free" ? " · YOUR PLAN" : ""}</span>
-          <div className="plan-price">
-            $0<span>/month</span>
-          </div>
-          <ul className="plan-list">
-            {FREE.map((f) => (
-              <li key={f}>{f}</li>
-            ))}
-          </ul>
-          {plan.kind === "owner" && (
-            <span className="muted plan-used">Your account: unlimited (owner) · {used} documents</span>
-          )}
-          {plan.kind === "free" && (
-            <>
-              <div className="plan-meter" aria-label={`${used} of ${FREE_LIMIT} documents used`}>
-                <div style={{ width: `${Math.min(100, (used / FREE_LIMIT) * 100)}%` }} />
-              </div>
-              <span className="muted plan-used">
-                {used > FREE_LIMIT
-                  ? `${used} documents · over the free limit of ${FREE_LIMIT}`
-                  : `${used} of ${FREE_LIMIT} documents used`}
-              </span>
-            </>
-          )}
-        </section>
-
-        <section className="box plan">
-          <span className="box-label">PLUS · MONTHLY{yours("monthly") ? " · YOUR PLAN" : ""}</span>
+          <span className="box-label">DOCKETR{plan.kind === "plus" ? " · YOUR PLAN" : ""}</span>
           <div className="plan-price">
             ${PLUS_PRICE}
             <span>/month</span>
           </div>
-          <span className="muted plan-yearly">Billed monthly</span>
+          <span className="muted plan-yearly">Billed monthly · cancel anytime</span>
           <ul className="plan-list plus-list">
-            {PLUS.map((f) => (
+            {INCLUDED.map((f) => (
               <li key={f}>{f}</li>
             ))}
           </ul>
           {plusFooter("monthly")}
         </section>
 
-        <section className="box plan plus">
-          <span className="box-label">PLUS · YEARLY{yours("yearly") ? " · YOUR PLAN" : " · BEST VALUE"}</span>
-          <div className="plan-price">
-            ${PLUS_YEARLY}
-            <span>/year</span>
-          </div>
-          <span className="muted plan-yearly">
-            About ${(PLUS_YEARLY / 12).toFixed(2)}/month · save ${PLUS_PRICE * 12 - PLUS_YEARLY}
-          </span>
-          <ul className="plan-list plus-list">
-            {PLUS.map((f) => (
-              <li key={f}>{f}</li>
-            ))}
-          </ul>
-          {plusFooter("yearly")}
-        </section>
       </div>
 
       <Footer />

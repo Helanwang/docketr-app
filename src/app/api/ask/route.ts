@@ -7,6 +7,9 @@ import { NextResponse } from "next/server";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
 import { triage, type PickableDoc } from "@/lib/pick-docs";
 import { relevantParts } from "@/lib/relevant-parts";
+import { getPlan } from "@/lib/plan";
+import { takeQuota } from "@/lib/usage";
+import { CostTally, claudeClient, recordCost } from "@/lib/claude";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -158,8 +161,18 @@ export async function POST(request: Request) {
   return new Response(stream, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" } });
 }
 
+// Runs one question and logs what it really cost (every Claude call it made, added up).
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function handleAsk(body: any, emit?: Emit) {
+  const tally = new CostTally();
+  const res = await tally.run(() => handleAskInner(body, emit));
+  await tally.settle();
+  if (tally.usd > 0) await recordCost(await createClient(), "question", tally.usd, tally.calls);
+  return res;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function handleAskInner(body: any, emit?: Emit) {
   if (!process.env.ANTHROPIC_API_KEY) return fail("No Claude API key. See README.md.", 500);
   if (!supabaseConfigured) return fail("Supabase isn't connected yet. See README.md.", 500);
 
@@ -180,7 +193,11 @@ async function handleAsk(body: any, emit?: Emit) {
   if (error) return fail("Couldn't load your documents.", 500);
   if (!docs || docs.length === 0) return fail("You haven't saved any documents yet. Upload one first.", 400);
 
-  const client = new Anthropic();
+  // A plan is needed, and the monthly question limit applies (checked before any Claude call).
+  const quota = await takeQuota(supabase, await getPlan(auth.user), "question");
+  if (!quota.ok) return fail(quota.message, quota.status);
+
+  const client = claudeClient();
   try {
     const isTest = process.env.NODE_ENV !== "production" && TEST_MODELS.includes(body?.test_model);
 
