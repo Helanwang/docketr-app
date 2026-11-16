@@ -25,6 +25,9 @@ export async function middleware(request: NextRequest) {
   if (request.nextUrl.pathname === "/privacy" || request.nextUrl.pathname === "/terms") return response; // public pages
   if (request.nextUrl.pathname.startsWith("/s/")) return response; // public share links
   if (request.nextUrl.pathname === "/r/manage") return response; // email link page; checks its own signature
+  // Sign-in links (email confirmation, password reset, Google) arrive here with nobody signed in yet.
+  // They must reach their own route, which signs the person in; sending them to /login first broke them.
+  if (request.nextUrl.pathname.startsWith("/auth/")) return response;
   if (!data.user && !onLogin) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
