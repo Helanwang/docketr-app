@@ -21,13 +21,21 @@ export default function Login() {
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  // Sign up goes one step at a time: first the email, then the password.
+  const [step, setStep] = useState<"email" | "password">("email");
+  const [sent, setSent] = useState(false); // the confirmation email has been sent
 
   // Coming back from a confirmation link that couldn't sign this browser in: the email is confirmed,
   // so ask for a normal sign-in instead of looking like nothing happened.
   useEffect(() => {
-    if (new URLSearchParams(location.search).get("confirmed") === "1") {
+    const q = new URLSearchParams(location.search);
+    if (q.get("confirmed") === "1") {
       setMode("in");
       setNote("Your email is confirmed. Sign in to continue.");
+    } else if (q.get("expired") === "1") {
+      // A confirmation link works once. If it was already used, the account is probably confirmed.
+      setMode("in");
+      setNote("That link has expired or was already used. Try signing in. If that doesn't work, reset your password.");
     }
   }, []);
 
@@ -42,6 +50,11 @@ export default function Login() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (mode === "up" && step === "email") {
+      setError("");
+      setStep("password");
+      return;
+    }
     setBusy(true);
     setError("");
     setNote("");
@@ -59,9 +72,8 @@ export default function Login() {
         options: { emailRedirectTo: `${location.origin}/auth/callback` },
       });
       if (error) setError(error.message);
-      else if (!data.session) {
-        setNote("Almost there. We emailed you a confirmation link. Click it and you'll be signed in.");
-      } else router.replace("/");
+      else if (!data.session) setSent(true);
+      else router.replace("/");
     } else {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) setError(error.message);
@@ -77,10 +89,21 @@ export default function Login() {
         <span className="wordmark">docketr</span>
       </div>
 
+      {sent ? (
+        <div className="auth-card">
+          <h1>Check your email</h1>
+          <p className="auth-msg">
+            We sent a confirmation link to <b>{email}</b>. Open it in this browser and you&apos;ll be signed in. It can take a few minutes, so look in spam too.
+          </p>
+          <button type="button" className="auth-switch" onClick={() => { setSent(false); setStep("email"); setPassword(""); }}>
+            Use a different email
+          </button>
+        </div>
+      ) : (
       <form className="auth-card" onSubmit={submit}>
-        <h1>{mode === "up" ? "Get started" : mode === "in" ? "Welcome back" : "Reset password"}</h1>
+        <h1>{mode === "up" ? (step === "email" ? "Sign up" : "Create a password") : mode === "in" ? "Sign in" : "Reset password"}</h1>
 
-        {GOOGLE_ENABLED && mode !== "reset" && (
+        {GOOGLE_ENABLED && mode !== "reset" && !(mode === "up" && step === "password") && (
           <>
             <button type="button" className="auth-social" onClick={google}>
               <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden>
@@ -95,32 +118,43 @@ export default function Login() {
           </>
         )}
 
-        <label className="uline">
-          <input
-            type="email"
-            required
-            placeholder="Enter your email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            autoComplete="email"
-          />
-        </label>
-        {mode !== "reset" && (
-        <label className="uline">
-          <input
-            type={show ? "text" : "password"}
-            required
-            minLength={8}
-            placeholder={mode === "up" ? "Password (8+ letters)" : "Password"}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete={mode === "in" ? "current-password" : "new-password"}
-          />
-          <button type="button" className="link" onClick={() => setShow(!show)}>
-            {show ? "Hide" : "Show"}
-          </button>
-        </label>
+        {mode === "up" && step === "password" ? (
+          <p className="auth-step">
+            {email}{" "}
+            <button type="button" className="link" onClick={() => { setStep("email"); setError(""); }}>Change</button>
+          </p>
+        ) : (
+          <label className="uline">
+            <input
+              type="email"
+              required
+              autoFocus={mode === "up"}
+              placeholder="Enter your email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email"
+            />
+          </label>
         )}
+
+        {mode !== "reset" && !(mode === "up" && step === "email") && (
+          <label className="uline">
+            <input
+              type={show ? "text" : "password"}
+              required
+              minLength={8}
+              autoFocus={mode === "up"}
+              placeholder={mode === "up" ? "Create a password" : "Password"}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete={mode === "in" ? "current-password" : "new-password"}
+            />
+            <button type="button" className="link" onClick={() => setShow(!show)}>
+              {show ? "Hide" : "Show"}
+            </button>
+          </label>
+        )}
+        {mode === "up" && step === "password" && <p className="auth-hint">Use 8 or more characters.</p>}
         {mode === "in" && (
           <button type="button" className="auth-switch" style={{ alignSelf: "flex-start", fontSize: 13 }} onClick={() => { setMode("reset"); setError(""); setNote(""); }}>
             Forgot password?
@@ -131,21 +165,23 @@ export default function Login() {
         {note && <p className="auth-msg">{note}</p>}
 
         <button type="submit" className="auth-submit" disabled={busy}>
-          {busy ? "One moment…" : mode === "up" ? "Continue with email" : mode === "in" ? "Sign in" : "Send reset link"}
+          {busy ? "One moment…" : mode === "up" ? (step === "email" ? "Continue" : "Create account") : mode === "in" ? "Sign in" : "Send reset link"}
         </button>
 
         <button
           type="button"
           className="auth-switch"
           onClick={() => {
-            setMode(mode === "up" ? "in" : mode === "in" ? "up" : "in");
+            setMode(mode === "up" ? "in" : "up");
+            setStep("email");
             setError("");
             setNote("");
           }}
         >
-          {mode === "up" ? "Already have an account? Sign in" : mode === "in" ? "New here? Create an account" : "Back to sign in"}
+          {mode === "up" ? "Already have an account? Sign in" : mode === "in" ? "New to Docketr? Sign up" : "Back to sign in"}
         </button>
       </form>
+      )}
 
       <p className="auth-fine">Only you see your documents. Never sold. Never used to train AI.{" "}<Link href="/privacy" className="link">Privacy</Link> · <Link href="/terms" className="link">Terms</Link></p>
     </div>

@@ -845,3 +845,7 @@ a.row:active { transform: translate(1px, 1px); box-shadow: 2px 2px 0 var(--ink);
 /* Files: the search box stays pinned at the top of the list, even after scrolling the list */
 .explorer .tree .tree-search { position: sticky; top: 0; z-index: 3; background: var(--card); margin-bottom: 8px; box-shadow: 0 8px 0 var(--bg); }
 .explorer .tree .tree-nomatch { background: var(--bg); position: sticky; top: 44px; z-index: 2; margin: 0 0 6px; padding: 2px 0; }
+
+/* Sign up, one step at a time */
+.auth-step { margin: 0; font-family: var(--font-sans); font-size: 14px; padding: 10px 0; border-bottom: 1.5px solid var(--line); display: flex; justify-content: space-between; gap: 12px; }
+.auth-hint { margin: -6px 0 0; font-family: var(--font-sans); font-size: 12px; color: var(--muted); }

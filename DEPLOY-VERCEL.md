@@ -38,6 +38,10 @@ You do these steps yourself (accounts, keys, money). Never paste a secret key in
 ## Part 3: Tell your other services the new address
 
 - **Supabase → Authentication → URL Configuration:** set **Site URL** to your Vercel address. Under **Redirect URLs** add `https://YOUR-ADDRESS/**`.
+- **Email links that sign people in on any browser:** in Supabase → **Authentication → Email Templates**, change the link in two templates (after the app with `/auth/confirm` is live):
+  - **Confirm signup:** make the link `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email`
+  - **Reset password:** make the link `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery`
+  Replace only the web address inside `href="…"`. The button text stays. Save each template.
 - **Google sign-in:** it goes through Supabase, so usually nothing changes in Google. If sign-in fails, check the Supabase redirect list first.
 - **Supabase → Authentication → Sign In / Providers → Email:** turn **Confirm email** back **on**.
 - **Resend:** add your domain (Domains → Add), then add the DNS records it shows at your domain seller. Wait until it says Verified.
