@@ -3,7 +3,7 @@
 // Buttons on the Plan page: "Upgrade" (opens Stripe Checkout) and "Manage or cancel" (Stripe's portal).
 import { useState } from "react";
 
-export function PlanButton({ action, billing, label }: { action: "checkout" | "portal"; billing?: "monthly" | "yearly"; label: string }) {
+export function PlanButton({ action, billing, label, compact }: { action: "checkout" | "portal"; billing?: "monthly" | "yearly"; label: string; compact?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -27,7 +27,7 @@ export function PlanButton({ action, billing, label }: { action: "checkout" | "p
 
   return (
     <>
-      <button className="btn plan-btn" onClick={go} disabled={busy}>
+      <button className={compact ? "link" : "btn plan-btn"} onClick={go} disabled={busy}>
         {busy ? "Opening…" : label}
       </button>
       {error && <span className="plan-error">{error}</span>}

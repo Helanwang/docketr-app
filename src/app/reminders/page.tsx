@@ -25,7 +25,7 @@ export default async function RemindersPage() {
   );
 
   const card = (d: Deadline): CardItem => ({
-    docId: d.docId, index: d.index, docName: d.docName, label: d.label, value: d.value, amount: d.amount,
+    kind: d.kind, docId: d.docId, index: d.index, docName: d.docName, label: d.label, value: d.value, amount: d.amount,
     quote: d.quote, when: whenText(d.daysLeft), dateText: prettyDay(d.date), daysLeft: d.daysLeft,
     status: d.status, snoozedUntil: d.snoozedUntil,
   });
@@ -49,7 +49,7 @@ export default async function RemindersPage() {
     <main className="wrap">
       <Header email={auth.user.email} />
       <p className="sub">
-        Docketr emails you 7 days and 1 day before each deadline it found, around 8–9am Pacific, with the
+        Docketr emails you 7 days and 1 day before each deadline and key date it found (like an expiry or an appointment), around 8–9am Pacific, with the
         exact line from your document. Mark a deadline done and it stops reminding you.
       </p>
 
@@ -72,7 +72,7 @@ export default async function RemindersPage() {
       )}
 
       {[
-        ["NEEDS ACTION", needsAction, "Nothing due in the next week."],
+        ["DUE SOON", needsAction, "Nothing due in the next week."],
         ["LATER", later, null],
         ["SNOOZED", snoozed, null],
         ["PAST DUE", pastDue, null],

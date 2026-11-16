@@ -26,6 +26,7 @@ export async function POST() {
     sample = true;
     items = [
       {
+        kind: "deadline",
         docId: "example",
         docName: "Example: Apartment lease",
         index: 0,

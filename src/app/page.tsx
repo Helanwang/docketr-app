@@ -7,6 +7,7 @@ import { Uploader } from "./uploader";
 import { PendingUploads } from "./pending-uploads";
 import { DocumentList, type ListDoc } from "./document-list";
 import { Footer } from "./footer";
+import { FirstRun } from "./first-run";
 import { splitArea } from "@/lib/organize";
 
 export const dynamic = "force-dynamic";
@@ -100,6 +101,8 @@ export default async function Home() {
         Upload a photo or PDF of a lease, bill, receipt or letter. Docketr names it, files it, and pulls
         out the dates, amounts, names and deadlines, with the exact line each one came from.
       </p>
+
+      {listDocs.length === 0 && pending.length === 0 && <FirstRun />}
 
       <Uploader />
       <PendingUploads items={pending} />

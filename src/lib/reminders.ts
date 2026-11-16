@@ -13,6 +13,7 @@ export type DetailRow = {
 };
 
 export type Deadline = {
+  kind: "deadline" | "date"; // a deadline you must act on, or a key date that's coming up (expiry, end, appointment)
   docId: string;
   docName: string;
   index: number; // position of this deadline inside the document's details list
@@ -69,6 +70,11 @@ export function whenText(daysLeft: number): string {
   return `in ${daysLeft} days`;
 }
 
+// Labels of dates that describe the paper itself, not something that is about to happen.
+const NOT_AN_EVENT = /birth|\bdob\b|issue|issued|purchase|invoice|statement|printed|created|filed|signed|effective|received|mailed|notice date|date of/i;
+
+const KEY_DATE_HORIZON_DAYS = 730;
+
 const MONEY = /\$\s?\d[\d,]*(?:\.\d{1,2})?/;
 const norm = (t: string) => t.replace(/\s+/g, " ").trim().toLowerCase();
 
@@ -95,13 +101,22 @@ export function deadlinesOf(
 ): Deadline[] {
   const rows = Array.isArray(doc.details) ? (doc.details as DetailRow[]) : [];
   return rows.flatMap((d, index) => {
-    if (d.kind !== "deadline" || typeof d.date_iso !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(d.date_iso)) return [];
+    if ((d.kind !== "deadline" && d.kind !== "date") || typeof d.date_iso !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(d.date_iso)) return [];
     // Reject impossible dates like 2026-02-31 (Date would quietly roll them into March).
     if (Number.isNaN(Date.parse(`${d.date_iso}T00:00:00Z`)) || new Date(`${d.date_iso}T00:00:00Z`).toISOString().slice(0, 10) !== d.date_iso) return [];
+    // Key dates (not deadlines) only matter while they're still ahead, and some are just facts
+    // about the paper (birth, issue and purchase dates), so those never remind.
+    // Far-off dates (a loan maturing in 2040) are left out of the list until they are within
+    // 2 years, so the list stays useful. The 7-day and 1-day emails still go out when it's time.
+    if (d.kind === "date") {
+      const away = daysBetween(now, d.date_iso);
+      if (away < 0 || away > KEY_DATE_HORIZON_DAYS || NOT_AN_EVENT.test(d.label ?? "")) return [];
+    }
     const st = statuses?.get(`${doc.id}:${index}`);
     const snoozed = st?.status === "snoozed" && st.snoozedUntil !== null && st.snoozedUntil > now;
     return [
       {
+        kind: d.kind,
         docId: doc.id,
         docName: doc.display_name || doc.title,
         index,

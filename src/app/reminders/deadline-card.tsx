@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Quote } from "../quote";
 
 export type CardItem = {
+  kind: "deadline" | "date";
   docId: string;
   index: number;
   docName: string;
@@ -56,7 +57,7 @@ export function DeadlineCard({ item, canEdit }: { item: CardItem; canEdit: boole
             {item.label}
             {item.amount ? ` · ${item.amount}` : ""}
           </strong>
-          <span className="histlist-preview">{item.docName}</span>
+          <span className="histlist-preview">{item.kind === "date" ? `Key date · ${item.docName}` : item.docName}</span>
         </span>
         <span className="histlist-meta">
           <span className={`rem-due${overdue ? " late" : ""}`}>{due}</span>
