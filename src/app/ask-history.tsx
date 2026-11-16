@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Ask } from "./ask";
 import { AnswerView } from "./answer-view";
+import { dropLeaks } from "@/lib/ask-clean";
 import { DeleteQuestion } from "./history/delete-question";
 import { SECTIONS, plain, section, tidyQuestion, when, type HistoryItem } from "./history/history-list";
 
@@ -82,7 +83,7 @@ export function AskWithHistory({ hasDocs, suggestions, items, note }: { hasDocs:
             </div>
             <div className="box chat-turn">
               <div className="chat-q">{tidyQuestion(current.question)}</div>
-              <AnswerView parts={current.answer} id={`h${current.id}`} question={current.question} />
+              <AnswerView parts={dropLeaks(current.answer)} id={`h${current.id}`} question={current.question} />
               <div className="askh-foot">
                 <span className="muted">
                   Asked {new Date(current.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}

@@ -32,7 +32,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
   const isImage = doc.mime_type.startsWith("image/");
 
   return (
-    <main className="wrap">
+    <main className="wrap doc-page">
       <Header email={auth.user.email} />
       <Link href="/" className="link">← All documents</Link>
 

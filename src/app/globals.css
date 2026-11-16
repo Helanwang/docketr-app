@@ -802,3 +802,24 @@ a.row:active { transform: translate(1px, 1px); box-shadow: 2px 2px 0 var(--ink);
 .explorer .tree-docname, .tree-docname { font-size: 14px; font-weight: 400; line-height: 1.4; }
 .explorer .tree-doc.pinned .tree-docname { font-weight: 600; }
 .tree-top .tree-folder > summary, .tree-top .tree-folder > summary .tree-name { font-size: 13px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--ink); }
+
+/* Documents: the list is plain too (no box, background or shadow), like Files and the Ask history */
+.doclist-box.box { background: none; border: none; box-shadow: none; padding: 0; }
+.doclist-section h3 { margin: 18px 0 4px; }
+.doclist-section:first-child h3 { margin-top: 4px; }
+
+/* Settings and Document page: plain sections (no boxes, backgrounds or shadows), like Files and the Ask history */
+.set-box.box { background: none; border: none; box-shadow: none; padding: 0; }
+.set-box .set-row:first-child { border-top: 1px solid rgba(11, 11, 11, 0.12); }
+.histlist-box > .histlist-section:has(> .histlist-item), .set-box .histlist-section:has(> .histlist-item) { background: none; border: none; box-shadow: none; padding: 0; }
+.histlist-box > .histlist-section > .histlist-item.box { background: none; }
+.doc-page .results > .box, .doc-page .box.kd-glance, .doc-page .box.kd-all { background: none; border: none; box-shadow: none; padding: 0; }
+.doc-page .kd-glance .box-label, .doc-page .kd-all .box-label { margin-bottom: 8px; }
+.doc-page .results { gap: 28px; }
+
+/* Ask: answers are plain (no boxes). Turns are separated by a thin line; the input keeps its box. */
+.chat-turn.box { background: none; border: none; box-shadow: none; padding: 0; }
+.chat-thread { gap: 0; }
+.chat-thread > .chat-turn + .chat-turn { margin-top: 22px; padding-top: 22px; border-top: 1px solid rgba(11, 11, 11, 0.12); }
+.askh-main .chat > .chat-turn.box { padding-top: 4px; }
+.askh-main .chat-turn .askh-foot { margin-top: 4px; }

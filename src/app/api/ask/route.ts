@@ -9,6 +9,7 @@ import { triage, type PickableDoc } from "@/lib/pick-docs";
 import { relevantParts } from "@/lib/relevant-parts";
 import { getPlan } from "@/lib/plan";
 import { takeQuota } from "@/lib/usage";
+import { LEAK, dropLeaks, quoteFromLines } from "@/lib/ask-clean";
 import { CostTally, claudeClient, recordCost } from "@/lib/claude";
 
 export const runtime = "nodejs";
@@ -324,8 +325,12 @@ Sources: back each fact with the exact line from the document that states that f
         const sources = (block.citations ?? []).flatMap((c) => {
           if (c.type !== "char_location" && c.type !== "content_block_location") return [];
           const doc = chosen[c.document_index];
-          if (!doc || !sharesKeyword(block.text, c.cited_text)) return [];
-          return [{ doc_id: doc.id, title: doc.title, quote: c.cited_text }];
+          // The documents are sent one line per block and the API glues cited blocks together with no
+          // space, so the quote is rebuilt from the lines it spans (see lib/ask-clean.ts).
+          const sent = keep[c.document_index] ? keep[c.document_index]!.map((n) => docLines[c.document_index].lines[n]) : docLines[c.document_index]?.lines;
+          const quote = c.type === "content_block_location" ? quoteFromLines(sent, c.start_block_index, c.end_block_index, c.cited_text) : c.cited_text;
+          if (!doc || !sharesKeyword(block.text, quote)) return [];
+          return [{ doc_id: doc.id, title: doc.title, quote }];
         });
         return [{ text: block.text, sources }];
       });
@@ -369,9 +374,7 @@ Sources: back each fact with the exact line from the document that states that f
     let retried = false;
     let backupUsage: typeof firstUsage | null = null;
     const unsourcedNumbers = (list: typeof parts) => list.some((p) => p.sources.length === 0 && numberTokens(p.text).length > 0);
-    const leaked = /\blet me (?!know\b)\w+|required (?:natural )?form|as instructed|per the instructions|\bformat (?:that|this) properly|\brewrit(?:e|ing) (?:to|this|that|it)\b|style rules|\bto match the (?:style|format|rules)\b|\bhere(?:'s| is) (?:the|a) (?:rewritten|revised|corrected) (?:version|answer)\b/i.test(
-      parts.map((p) => p.text).join(" "),
-    );
+    const leaked = LEAK.test(parts.map((p) => p.text).join(" "));
     // (Test-only: `test_force_retry` forces the paid backup, to check it.)
     const forced = Boolean(testModel) && body?.test_force_retry === true;
     if (unsourcedNumbers(parts) || leaked || forced) {
@@ -410,6 +413,8 @@ Sources: back each fact with the exact line from the document that states that f
         pickUsage,
       });
     }
+
+    parts = dropLeaks(parts);
 
     // Save to History. If this fails (e.g. the history table isn't set up yet), still show the answer.
     const { error: saveError } = await supabase.from("questions").insert({ question, answer: parts });
