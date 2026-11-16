@@ -30,10 +30,10 @@ You do these steps yourself (accounts, keys, money). Never paste a secret key in
 | `REMINDER_FROM` | Your sending address, e.g. `Docketr <reminders@yourdomain.com>` | Needs a domain verified in Resend. |
 | `STRIPE_SECRET_KEY` | dashboard.stripe.com → Developers → API keys | Start with the **test** key (`sk_test_…`). Switch to live when you're ready for real money. |
 | `UNLIMITED_EMAILS` | Your own email | Makes your account the owner account (no plan needed, and you see "Your AI costs"). |
-| `NEXT_PUBLIC_APP_URL` | Your site address | Add it after the first deploy (see below). |
+| `APP_URL` | Your site address, e.g. `https://docketr-app.vercel.app` | Add it after the first deploy (see below). Use this name, not `NEXT_PUBLIC_APP_URL`: Vercel warns about names starting with NEXT_PUBLIC_ and can refuse to save them. |
 
 4. Click **Deploy**. When it finishes, Vercel gives you an address like `https://docketr-xxxx.vercel.app`.
-5. Go to **Settings → Environment Variables**, add `NEXT_PUBLIC_APP_URL` with that address (no slash at the end), then **Deployments → ⋯ → Redeploy**. Emails use this address for their buttons.
+5. Go to **Settings → Environment Variables**, add `APP_URL` with that address (no slash at the end), then **Deployments → ⋯ → Redeploy**. Emails use this address for their buttons.
 
 ## Part 3: Tell your other services the new address
 
@@ -55,7 +55,7 @@ You do these steps yourself (accounts, keys, money). Never paste a secret key in
 
 ## Part 5: When you're ready for real customers
 
-- Add a custom domain: Vercel → **Settings → Domains**. Then update `NEXT_PUBLIC_APP_URL`, the Supabase Site URL and redirect list, and the Resend sender to match.
+- Add a custom domain: Vercel → **Settings → Domains**. Then update `APP_URL`, the Supabase Site URL and redirect list, and the Resend sender to match.
 - Switch `STRIPE_SECRET_KEY` to the live key, and redeploy.
 - Change the landing page, which still says "Free while in beta".
 - Read the Terms page once more and decide refunds, price-change notice and governing law.

@@ -179,8 +179,11 @@ export function tierFor(daysLeft: number): 1 | 7 | null {
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+// The site's own address, used in email links. Set APP_URL on Vercel (private, server-only). The older
+// NEXT_PUBLIC_APP_URL name still works. A trailing slash is removed so links never get "//".
 export function appUrl(): string {
-  return process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+  const url = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+  return url.replace(/\/+$/, "");
 }
 
 const QUOTE_MAX = 240;
