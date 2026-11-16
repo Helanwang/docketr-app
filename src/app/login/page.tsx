@@ -138,7 +138,7 @@ export default function Login() {
         </button>
       </form>
 
-      <p className="auth-fine">Only you see your documents. Never sold. Never used to train AI.{" "}<Link href="/privacy" className="link">Privacy</Link></p>
+      <p className="auth-fine">Only you see your documents. Never sold. Never used to train AI.{" "}<Link href="/privacy" className="link">Privacy</Link> · <Link href="/terms" className="link">Terms</Link></p>
     </div>
   );
 }

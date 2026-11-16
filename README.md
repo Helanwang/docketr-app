@@ -72,6 +72,7 @@ You do these steps yourself. The free plan is enough.
 5. Supabase → SQL Editor: also run `supabase/update-12-deadline-status.sql` (adds Mark done and Snooze).
    Also run `supabase/update-16-usage.sql`: it counts uploads and questions so the plan credits hold (100 credits a month; a question uses 1, an upload uses 3).
    Also run `supabase/update-17-costs.sql`: it saves the real dollar cost of every upload and question, and powers the monthly usage budget ($4.26 of real Claude cost per person) and the "Your AI costs" box in Settings. Until it's run, the limits are not enforced.
+   Also run `supabase/update-18-feedback.sql`: it makes the Feedback form work. Messages land in Supabase → Table Editor → `feedback`.
 6. Open the **Reminders** tab and click **Send test email**.
 
 Online, also set `NEXT_PUBLIC_APP_URL` to your real site address. The buttons in reminder emails use it, and without it they point at localhost.
@@ -97,3 +98,13 @@ Then open http://localhost:3000. Stop it with Ctrl+C in Terminal.
 ## Next steps (later sessions)
 
 1. Put it online (Vercel) for waitlist testers.
+
+## Checking the production build (before going online)
+
+The dev server (`npm run dev`) can behave differently from the real site. To check the real thing without touching the dev server:
+
+```bash
+cd ~/Documents/AI-OS/founder-ideas/docketr-app && NEXT_DIST_DIR=.next-prod npx next build --turbopack && NEXT_DIST_DIR=.next-prod npx next start -p 3100
+```
+
+Then open http://localhost:3100 (you stay signed in, because cookies are shared across ports on localhost). On 2026-11-15 this build passed, and 42 page loads across 7 pages all returned 200.

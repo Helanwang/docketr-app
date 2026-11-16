@@ -826,3 +826,14 @@ a.row:active { transform: translate(1px, 1px); box-shadow: 2px 2px 0 var(--ink);
 
 /* The short intro line under each tab: small and quiet, same family as the rest of the text */
 .wrap:has(> .sidebar) > .sub { margin: 6px 0 0; max-width: 640px; font-family: var(--font-sans); font-size: 13px; line-height: 1.55; color: var(--muted); }
+
+/* Terms page and Feedback form */
+.terms-sec { margin-top: 26px; }
+.terms-sec h2 { font-family: var(--font-sans); font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
+.terms-sec p { max-width: 640px; }
+.fb { display: flex; flex-direction: column; gap: 10px; max-width: 640px; font-family: var(--font-sans); font-size: 14px; }
+.fb textarea { font-family: var(--font-sans); font-size: 14px; line-height: 1.5; padding: 12px 14px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); border-radius: 0; resize: vertical; outline: none; }
+.fb textarea:focus { box-shadow: 3px 3px 0 var(--blue); }
+.fb-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12px; }
+.fb-send { font-family: var(--font-sans); font-size: 13px; font-weight: 600; padding: 9px 16px; border: 1.5px solid var(--line); background: var(--ink); color: var(--bg); cursor: pointer; border-radius: 0; }
+.fb-send:disabled { opacity: 0.5; cursor: not-allowed; }

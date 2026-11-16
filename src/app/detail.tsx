@@ -62,6 +62,8 @@ export function Header({ email }: { email?: string }) {
       <SidebarUploads />
       <div className="side-foot">
         <Link href="/privacy" className="link">Privacy</Link>
+        <Link href="/terms" className="link">Terms</Link>
+        <Link href="/feedback" className="link">Send feedback</Link>
         <Link href="/settings" className="side-email" title={email}>{email}</Link>
         <form action="/auth/signout" method="post">
           <button type="submit" className="link">Sign out</button>
