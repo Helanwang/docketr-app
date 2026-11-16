@@ -2,7 +2,7 @@
 
 // Sign in or create an account. One centered card, in the style of Wispr Flow's
 // "Get started" page: serif heading, outlined buttons, underline-only fields.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -21,6 +21,15 @@ export default function Login() {
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+
+  // Coming back from a confirmation link that couldn't sign this browser in: the email is confirmed,
+  // so ask for a normal sign-in instead of looking like nothing happened.
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get("confirmed") === "1") {
+      setMode("in");
+      setNote("Your email is confirmed. Sign in to continue.");
+    }
+  }, []);
 
   async function google() {
     const supabase = createClient();

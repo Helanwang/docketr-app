@@ -13,6 +13,9 @@ export async function GET(request: Request) {
     const supabase = await createClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) return NextResponse.redirect(`${origin}${next}`);
+    // The link was valid but this browser can't finish the sign-in (for example the email was opened in a
+    // different browser or app than the one used to sign up). The email is still confirmed, so say so.
+    return NextResponse.redirect(`${origin}/login?confirmed=1`);
   }
   return NextResponse.redirect(`${origin}/login`);
 }
