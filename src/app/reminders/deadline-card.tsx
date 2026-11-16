@@ -60,7 +60,7 @@ export function DeadlineCard({ item, canEdit }: { item: CardItem; canEdit: boole
           <span className="histlist-preview">{item.kind === "date" ? `Key date · ${item.docName}` : item.docName}</span>
         </span>
         <span className="histlist-meta">
-          <span className={`rem-due${overdue ? " late" : ""}`}>{due}</span>
+          <span className={`rem-due${overdue ? " late" : ""}${item.status !== "open" ? " off" : ""}`}>{due}</span>
           <span>{item.dateText}</span>
           <span className="histlist-toggle">{open ? "Close ▴" : "▾"}</span>
         </span>

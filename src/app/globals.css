@@ -733,3 +733,26 @@ a.side-email:hover { text-decoration: underline; }
   .doclist-main strong { overflow-wrap: anywhere; }
   .doclist-line { display: block; max-width: 100%; }
 }
+
+/* ===== Round 2: page titles, status chips, press feel ===== */
+.page-title { font-size: clamp(30px, 5vw, 40px); font-weight: 500; line-height: 1.1; margin: 0; }
+.wrap:has(> .sidebar) > .page-title { margin-top: 4px; }
+.page-title + .sub { margin-top: 8px; font-size: 15px; }
+
+/* Status labels: plain coloured text (no box) */
+.rem-due, .doclist-due, .doclist-past {
+  display: inline-block; padding: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--blue); background: none; border: none; white-space: nowrap;
+}
+.rem-due.late { color: #b3261e; }
+.rem-due.off, .share-item .rem-due.late, .doclist-past { color: var(--muted); }
+.histlist-meta .rem-due, .doclist-meta .doclist-due { align-self: flex-end; }
+
+/* Press feel: buttons sink a little when clicked, hard-shadow buttons lose most of their shadow */
+button, .btn, a.btn, .drop, a.row { transition: transform 80ms ease, box-shadow 80ms ease; }
+button:not(:disabled):active, a.btn:active, .drop:active { transform: translateY(1px); }
+.form button[type=submit]:not(:disabled):active, .btn:active, .chat-input button:not(:disabled):active, .auto-org-btn:active, .share-open:active, .askh-new:active {
+  transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink);
+}
+a.row:active { transform: translate(1px, 1px); box-shadow: 2px 2px 0 var(--ink); }
+@media (prefers-reduced-motion: reduce) { button, .btn, a.btn, .drop, a.row { transition: none; } button:active, .btn:active, a.row:active { transform: none !important; } }

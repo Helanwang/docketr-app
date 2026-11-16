@@ -40,6 +40,7 @@ export default async function FilesPage() {
   return (
     <main className="wrap wide">
       <Header email={auth.user.email} />
+      <h1 className="page-title">Your files</h1>
       <p className="sub">
         Docketr names every document and sorts it into folders by area, thing and year. You never have to
         file anything yourself, but you can: drag a document onto a folder, or click it and choose Move to…. Double-click or right-click a folder to rename it.

@@ -68,6 +68,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     <main className="wrap">
       <Header email={auth.user.email} />
       <Link href="/settings" className="link">← Settings</Link>
+      <h1 className="page-title">Plan</h1>
       <p className="sub">Start free. Upgrade when your papers outgrow it.</p>
 
       {upgraded && plan.kind === "plus" && (

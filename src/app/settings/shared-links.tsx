@@ -42,7 +42,7 @@ export async function SharedLinks() {
                       </span>
                     </span>
                     <span className="histlist-meta">
-                      <span className={`rem-due${live ? "" : " late"}`}>
+                      <span className={`rem-due${live ? "" : " off"}`}>
                         {s.revoked ? "Turned off" : live ? `Until ${fmt(s.expires_at)}` : `Expired ${fmt(s.expires_at)}`}
                       </span>
                       {live && <TurnOff id={s.id} />}
