@@ -837,3 +837,11 @@ a.row:active { transform: translate(1px, 1px); box-shadow: 2px 2px 0 var(--ink);
 .fb-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12px; }
 .fb-send { font-family: var(--font-sans); font-size: 13px; font-weight: 600; padding: 9px 16px; border: 1.5px solid var(--line); background: var(--ink); color: var(--bg); cursor: pointer; border-radius: 0; }
 .fb-send:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Files: search box above the list */
+.tree-search { margin-bottom: 8px; }
+.tree-nomatch { font-size: 12px; margin: 0 0 8px; }
+
+/* Files: the search box stays pinned at the top of the list, even after scrolling the list */
+.explorer .tree .tree-search { position: sticky; top: 0; z-index: 3; background: var(--card); margin-bottom: 8px; box-shadow: 0 8px 0 var(--bg); }
+.explorer .tree .tree-nomatch { background: var(--bg); position: sticky; top: 44px; z-index: 2; margin: 0 0 6px; padding: 2px 0; }

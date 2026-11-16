@@ -129,12 +129,12 @@ function RenameFolder({ path, h, onClose, empty }: { path: string[]; h: Handlers
   );
 }
 
-function Folder({ node, depth, path, h }: { node: Node; depth: number; path: string[]; h: Handlers }) {
+function Folder({ node, depth, path, h, openAll }: { node: Node; depth: number; path: string[]; h: Handlers; openAll?: boolean }) {
   const [over, setOver] = useState(false);
   const [editing, setEditing] = useState(false);
   const real = node.name !== "Not filed yet"; // the "Not filed yet" pile isn't a real folder
   const folder = (
-    <details className={`tree-folder${depth === 0 ? " tree-top" : ""}${over ? " drop-over" : ""}`} open={depth < 3}>
+    <details className={`tree-folder${depth === 0 ? " tree-top" : ""}${over ? " drop-over" : ""}`} open={openAll || depth < 3}>
       <summary
         style={{ "--d": depth } as React.CSSProperties}
         onDragOver={(e) => {
@@ -167,7 +167,7 @@ function Folder({ node, depth, path, h }: { node: Node; depth: number; path: str
       <div className="tree-kids">
         {node.docs.length === 0 && node.children.size === 0 && real && <p className="tree-empty">Empty. Drag a document here.</p>}
         {sortedChildren(node).map((c) => (
-          <Folder key={c.name} node={c} depth={depth + 1} path={[...path, c.name]} h={h} />
+          <Folder key={c.name} node={c} depth={depth + 1} path={[...path, c.name]} h={h} openAll={openAll} />
         ))}
         {node.docs.map((d) => (
           <button
@@ -301,6 +301,7 @@ function NewFolder({ docs, made, ready, onCreate }: { docs: TreeDoc[]; made: str
 export function FilesExplorer({ docs, areas, made, foldersReady }: { docs: TreeDoc[]; areas: string[]; made: string[][]; foldersReady: boolean }) {
   const router = useRouter();
   const [dragging, setDragging] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
   const [moving, setMoving] = useState(false);
   const [note, setNote] = useState("");
   const [pinned, setPinned] = useState<string | null>(null);
@@ -319,7 +320,19 @@ export function FilesExplorer({ docs, areas, made, foldersReady }: { docs: TreeD
 
   const activeId = hover ?? pinned;
   const active = docs.find((d) => d.id === activeId) ?? null;
-  const root = buildTree(docs, made);
+  // Search: every word must appear in the document's name, type, folder or extracted details.
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const searching = words.length > 0;
+  const shown = searching
+    ? docs.filter((d) => {
+        const hay = [d.display_name, d.title, d.document_type, (d.folder_path ?? []).join(" "), d.details.map((x) => `${x.label ?? ""} ${x.value ?? ""}`).join(" ")]
+          .join(" ")
+          .toLowerCase();
+        return words.every((w) => hay.includes(w));
+      })
+    : docs;
+  // While searching, show only folders that hold a match (and empty folders you made are hidden).
+  const root = buildTree(shown, searching ? [] : made);
   async function call(url: string, body: unknown, okText: string): Promise<boolean> {
     setNote("");
     const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -370,10 +383,20 @@ export function FilesExplorer({ docs, areas, made, foldersReady }: { docs: TreeD
   return (
     <div className="explorer">
       <div className="tree" onMouseLeave={onLeave}>
+        <input
+          className="histlist-search tree-search"
+          type="search"
+          placeholder="Search your documents"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label="Search your documents"
+        />
+        {searching && shown.length === 0 && <p className="muted tree-nomatch">No documents match that search.</p>}
+        {searching && shown.length > 0 && <p className="muted tree-nomatch">{shown.length} document{shown.length === 1 ? "" : "s"} found</p>}
         <NewFolder docs={docs} made={made} ready={foldersReady} onCreate={(path) => call("/api/files/folders", { path }, `Created ${path.join(" › ")}.`)} />
         {note && <p className="auth-msg tree-note" role="status">{note}</p>}
         {sortedChildren(root).map((c) => (
-          <Folder key={c.name} node={c} depth={0} path={[c.name]} h={handlers} />
+          <Folder key={`${c.name}-${searching ? "s" : "t"}`} node={c} depth={0} path={[c.name]} h={handlers} openAll={searching} />
         ))}
       </div>
 
