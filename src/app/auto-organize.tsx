@@ -1,6 +1,6 @@
 "use client";
 
-// The "Auto-organize" button in the corner of the Files tab. One click (and one confirmation)
+// The "Auto-organize" button in the corner of the Folders view (Documents tab). One click (and one confirmation)
 // re-sorts every document into folders. Documents you filed yourself stay where you put them.
 import { useState } from "react";
 import { useRouter } from "next/navigation";

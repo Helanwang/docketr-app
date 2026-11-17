@@ -6,15 +6,13 @@ import { usePathname } from "next/navigation";
 
 const icons = {
   documents: <><path d="M7 3h7l4 4v14H7z" /><path d="M14 3v4h4" /></>,
-  files: <path d="M3 6h6l2 2h10v11H3z" />,
   ask: <path d="M4 5h16v11H9l-5 4z" />,
   reminders: <><path d="M6 17v-6a6 6 0 0112 0v6l2 2H4z" /><path d="M10 21h4" /></>,
   settings: <><circle cx="12" cy="12" r="3" /><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8" /></>,
 };
 
 const TABS = [
-  { href: "/", label: "Documents", icon: icons.documents, match: (p: string) => p === "/" || p.startsWith("/documents") },
-  { href: "/files", label: "Files", icon: icons.files, match: (p: string) => p.startsWith("/files") },
+  { href: "/", label: "Documents", icon: icons.documents, match: (p: string) => p === "/" || p.startsWith("/documents") || p.startsWith("/files") },
   { href: "/ask", label: "Ask", icon: icons.ask, match: (p: string) => p.startsWith("/ask") || p.startsWith("/history") },
   { href: "/reminders", label: "Reminders", icon: icons.reminders, match: (p: string) => p.startsWith("/reminders") },
   { href: "/settings", label: "Settings", icon: icons.settings, match: (p: string) => p.startsWith("/settings") || p.startsWith("/plan") || p.startsWith("/shared") },

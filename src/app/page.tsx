@@ -1,5 +1,5 @@
-// Documents tab: upload a new document and see your saved ones as a simple list.
-// (The folder tree lives in the Files tab.)
+// Documents tab: upload a new document and see your saved ones as a list, or as folders
+// (/?view=folders, which used to be the Files tab).
 import { redirect } from "next/navigation";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
 import { Header } from "./detail";
@@ -11,10 +11,13 @@ import { FirstRun } from "./first-run";
 import { PlanRequired } from "./plan-required";
 import { getPlan, hasAccess } from "@/lib/plan";
 import { splitArea } from "@/lib/organize";
+import { FoldersView } from "./folders-view";
+import { ViewSwitch } from "./view-switch";
 
 export const dynamic = "force-dynamic";
 
-export default async function Home() {
+export default async function Home({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
+  const view = (await searchParams).view === "folders" ? "folders" : "list";
   if (!supabaseConfigured) {
     return (
       <main className="wrap">
@@ -100,7 +103,7 @@ export default async function Home() {
   const canUse = hasAccess(await getPlan(auth.user));
 
   return (
-    <main className="wrap">
+    <main className={view === "folders" ? "wrap wide" : "wrap"}>
       <Header email={auth.user.email} />
 
       {!canUse ? (
@@ -114,7 +117,11 @@ export default async function Home() {
         </>
       )}
 
-      <DocumentList docs={listDocs} />
+      {view === "folders" ? (
+        <FoldersView supabase={supabase} />
+      ) : (
+        <DocumentList docs={listDocs} switcher={<ViewSwitch view="list" />} />
+      )}
 
       <Footer />
     </main>

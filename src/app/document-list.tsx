@@ -2,8 +2,8 @@
 
 // "Your documents" on the Documents page: one clean list instead of a stack of boxes.
 //  - Filter chips by life area (All, ID, Immigration, Money, Taxes, …) with counts.
-//  - Date sections (Added today, yesterday, this week, earlier), no type labels (Helan, 2026-11-15).
-//  - Each row: name, one-liner, and the date and time it was added on the right.
+//  - One section per day added (Today, Yesterday, Nov 15, 2026…), no type labels.
+//  - Each row: name, one-liner, and the time it was added on the right.
 import { useMemo, useState } from "react";
 import Link from "next/link";
 
@@ -18,28 +18,36 @@ export type ListDoc = {
   deadlines: number;
 };
 
-// Date sections, newest first.
-const SECTIONS = ["Added today", "Added yesterday", "Added this week", "Added earlier"];
-function section(iso: string) {
+// One section per day the documents were added: "Today", "Yesterday", then the date
+// ("Nov 15, 2026"), newest first (Helan, 2026-11-17).
+function dayTitle(iso: string) {
   const d = new Date(iso);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const diff = Math.round((today.getTime() - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / 86400000);
-  if (diff <= 0) return SECTIONS[0];
-  if (diff === 1) return SECTIONS[1];
-  if (diff < 7) return SECTIONS[2];
-  return SECTIONS[3];
+  if (diff <= 0) return "Today";
+  if (diff === 1) return "Yesterday";
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
-// "Nov 15, 2026 · 1:20 AM": when the document was added.
-function added(iso: string) {
-  const d = new Date(iso);
-  const date = d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-  const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-  return `${date} · ${time}`;
+// Groups documents (already newest first) by day, keeping their order.
+function byDay(docs: ListDoc[]) {
+  const groups: { title: string; rows: ListDoc[] }[] = [];
+  for (const d of docs) {
+    const title = dayTitle(d.createdAt);
+    const last = groups[groups.length - 1];
+    if (last && last.title === title) last.rows.push(d);
+    else groups.push({ title, rows: [d] });
+  }
+  return groups;
 }
 
-export function DocumentList({ docs }: { docs: ListDoc[] }) {
+// "1:20 AM": the time it was added (the day is the section title).
+function addedTime(iso: string) {
+  return new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+}
+
+export function DocumentList({ docs, switcher }: { docs: ListDoc[]; switcher?: React.ReactNode }) {
   const [area, setArea] = useState<string>("All");
 
   const areas = useMemo(() => {
@@ -61,7 +69,10 @@ export function DocumentList({ docs }: { docs: ListDoc[] }) {
 
   return (
     <section className="results doclist">
-      <span className="box-label">YOUR DOCUMENTS ({docs.length})</span>
+      <div className="list-head">
+        <span className="box-label">YOUR DOCUMENTS ({docs.length})</span>
+        {switcher}
+      </div>
 
       {areas.length > 1 && (
         <div className="doclist-chips" role="tablist" aria-label="Filter by area">
@@ -81,9 +92,7 @@ export function DocumentList({ docs }: { docs: ListDoc[] }) {
       )}
 
       <div className="box doclist-box">
-        {SECTIONS.map((title) => {
-          const rows = shown.filter((d) => section(d.createdAt) === title);
-          if (rows.length === 0) return null;
+        {byDay(shown).map(({ title, rows }) => {
           return (
             <div key={title} className="doclist-section">
               <h3>{title}</h3>
@@ -94,7 +103,7 @@ export function DocumentList({ docs }: { docs: ListDoc[] }) {
                     <span className="doclist-line">{d.line}</span>
                   </span>
                   <span className="doclist-meta">
-                    <span className="doclist-type">{added(d.createdAt)}</span>
+                    <span className="doclist-type">{addedTime(d.createdAt)}</span>
                   </span>
                 </Link>
               ))}
