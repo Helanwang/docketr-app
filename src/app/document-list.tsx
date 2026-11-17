@@ -42,6 +42,13 @@ function byDay(docs: ListDoc[]) {
   return groups;
 }
 
+// Names are saved as "2025-08 Nevada DMV Interim License"; the list shows them without the
+// date in front, so each row has one date, not two (Helan, 2026-11-17). The date stays in the
+// saved name, the folders and the document page.
+function plainName(name: string) {
+  return name.replace(/^\d{4}(-\d{2}){0,2}\s+/, "") || name;
+}
+
 // "1:20 AM": the time it was added (the day is the section title).
 function addedTime(iso: string) {
   return new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
@@ -99,7 +106,7 @@ export function DocumentList({ docs, switcher }: { docs: ListDoc[]; switcher?: R
               {rows.map((d) => (
                 <Link key={d.id} href={`/documents/${d.id}`} className="doclist-row">
                   <span className="doclist-main">
-                    <strong>{d.name}</strong>
+                    <strong>{plainName(d.name)}</strong>
                     <span className="doclist-line">{d.line}</span>
                   </span>
                   <span className="doclist-meta">
