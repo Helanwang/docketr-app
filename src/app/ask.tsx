@@ -240,7 +240,6 @@ export function Ask({ hasDocs, suggestions, onAnswered }: { hasDocs: boolean; su
             {busy ? "…" : "Ask"}
           </button>
         </form>
-        <p className="chat-fine">Only you see your documents. Enter to send, Shift+Enter for a new line.</p>
       </div>
     </section>
   );

@@ -102,10 +102,6 @@ export default async function Home() {
   return (
     <main className="wrap">
       <Header email={auth.user.email} />
-      <p className="sub">
-        Upload a photo or PDF of a lease, bill, receipt or letter. Docketr names it, files it, and pulls
-        out the dates, amounts, names and deadlines, with the exact line each one came from.
-      </p>
 
       {!canUse ? (
         <PlanRequired hasDocs={listDocs.length > 0} />
