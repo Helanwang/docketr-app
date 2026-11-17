@@ -21,7 +21,7 @@ export default function Terms() {
       </h1>
       <p className="sub">
         Docketr is an early version, built and run by one person. These terms say how it works and what
-        to expect. Last updated November 15, 2026.
+        to expect. Last updated November 17, 2026.
       </p>
 
       <section className="terms-sec">
@@ -65,7 +65,8 @@ export default function Terms() {
           uploads and questions until the next month. You can still view, download and delete your documents.
         </p>
         <p>
-          You can cancel any time in Settings. Your plan stays active until the end of the period you already paid for.
+          You can cancel any time in Settings. Your plan stays active until the end of the month you already paid for,
+          and then it stops renewing. Payments are not refunded, including for a partly used month or unused credits.
           Without an active plan you can&apos;t upload documents, ask questions or get reminder emails, but you keep access
           to what you saved so you can view, download and delete it.
         </p>
@@ -98,7 +99,9 @@ export default function Terms() {
       <section className="terms-sec">
         <h2>Questions</h2>
         <p>
-          Use <b>Feedback</b> in the app and your message goes straight to the person who runs Docketr.
+          Use <b>Feedback</b> in the app and your message goes straight to the person who runs Docketr. For billing
+          or account questions, you can also email{" "}
+          <a href="mailto:helanwang_12@berkeley.edu" className="link">helanwang_12@berkeley.edu</a>.
         </p>
       </section>
     </main>

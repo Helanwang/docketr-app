@@ -70,7 +70,11 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     <main className="wrap">
       <Header email={auth.user.email} />
       <Link href="/settings" className="link">← Settings</Link>
-      <p className="sub">One plan with everything included, billed monthly. There is no free plan, and you can cancel anytime.</p>
+      <p className="sub">
+        One plan with everything included, billed monthly. There is no free plan. You can cancel anytime and keep your
+        plan until the end of the month you paid for. Payments are not refunded (see{" "}
+        <Link href="/terms" className="link">Terms</Link>).
+      </p>
 
       {upgraded && plan.kind === "plus" && (
         <div className="box plan-note">Welcome to Docketr. You can upload and ask now.</div>
@@ -101,7 +105,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
             ${PLUS_PRICE}
             <span>/month</span>
           </div>
-          <span className="muted plan-yearly">Billed monthly · cancel anytime</span>
+          <span className="muted plan-yearly">Billed monthly · cancel anytime · no refunds</span>
           <ul className="plan-list plus-list">
             {INCLUDED.map((f) => (
               <li key={f}>{f}</li>
