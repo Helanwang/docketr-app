@@ -1,114 +1,155 @@
 "use client";
 
-// TEST ONLY (local machine): /ocr-test?id=<document id>
-// Reads one of your saved documents with Tesseract, the free text recognition that runs in
-// the browser (no AI, nothing sent anywhere), and compares it with the text Claude typed up
-// at upload: does every number, amount and date Claude found also appear in the free reading?
-import { useEffect, useState } from "react";
+// TEST ONLY (local machine): /ocr-test
+// Reads every saved photo and scanned PDF with Tesseract, the free text recognition that runs in
+// the browser (no AI, nothing sent anywhere), and checks each detail Claude found at upload
+// (deadlines, amounts, dates, names): does it also appear in the free reading?
+// /ocr-test?id=<document id> tests one document; /ocr-test?limit=N stops after N documents.
+import { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { Suspense } from "react";
 
-type Result = {
+type Detail = { kind: string; label: string; value: string; source_line: string };
+type Doc = {
+  id: string;
   title: string;
+  kind: "photo" | "scan";
+  mime_type: string;
+  full_text: string;
+  details: Detail[];
+  cost_usd: number | null;
+  file_url: string | null;
+};
+type Check = { kind: string; label: string; value: string; found: "yes" | "close" | "no" };
+type Row = {
+  id: string;
+  title: string;
+  kind: string;
   pages: number;
   seconds: number;
-  confidence: number; // Tesseract's own 0-100 score, averaged over pages
+  confidence: number;
+  costUsd: number | null;
+  claudeChars: number;
+  ocrChars: number;
+  checks: Check[];
   ocrText: string;
-  checked: number; // numbers/amounts/dates in Claude's text
-  matched: number;
-  missing: string[];
 };
 
-// Numbers, amounts, dates and IDs: the things a misread would make wrong.
-function keyValues(text: string) {
-  const found = text.match(/\$?\d[\d,./:-]*\d|\b\d{3,}\b/g) ?? [];
-  return [...new Set(found.map((v) => v.replace(/[,$]/g, "")).filter((v) => v.replace(/\D/g, "").length >= 3))];
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+// Common OCR swaps, so "O" for "0" or "l" for "1" counts as close, not missing.
+const loose = (s: string) => norm(s).replace(/o/g, "0").replace(/[il|]/g, "1").replace(/s/g, "5").replace(/b/g, "8");
+
+function check(value: string, ocr: string): Check["found"] {
+  const v = norm(value);
+  if (!v) return "yes";
+  if (norm(ocr).includes(v)) return "yes";
+  if (loose(ocr).includes(loose(value))) return "close";
+  return "no";
 }
-const squash = (s: string) => s.replace(/[\s,$]/g, "");
+
+async function pageImages(doc: Doc, setStatus: (s: string) => void) {
+  const images: (HTMLCanvasElement | string)[] = [];
+  if (doc.mime_type === "application/pdf") {
+    const pdfjs = await import("pdfjs-dist");
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+    const pdf = await pdfjs.getDocument({ url: doc.file_url! }).promise;
+    for (let n = 1; n <= pdf.numPages; n++) {
+      setStatus(`${doc.title}: drawing page ${n} of ${pdf.numPages}…`);
+      const page = await pdf.getPage(n);
+      const viewport = page.getViewport({ scale: 200 / 72 }); // about 200 dpi
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.floor(viewport.width);
+      canvas.height = Math.floor(viewport.height);
+      await page.render({ canvas, viewport }).promise;
+      images.push(canvas);
+    }
+  } else {
+    images.push(doc.file_url!);
+  }
+  return images;
+}
 
 function OcrTest() {
-  const id = useSearchParams().get("id");
+  const params = useSearchParams();
+  const id = params.get("id");
+  const limit = Number(params.get("limit") ?? 50);
   const [status, setStatus] = useState("Starting…");
-  const [result, setResult] = useState<Result | null>(null);
+  const [rows, setRows] = useState<Row[]>([]);
 
   useEffect(() => {
-    if (process.env.NODE_ENV === "production" || !id) return;
+    if (process.env.NODE_ENV === "production") return;
     (async () => {
       try {
-        const doc = await fetch(`/api/documents/${id}`).then((r) => r.json());
-        if (!doc.file_url) throw new Error(doc.error ?? "No file");
-        const t0 = performance.now();
+        const list = await fetch("/api/ocr-test").then((r) => r.json());
+        if (!list.docs) throw new Error(list.error ?? "No documents");
+        const docs: Doc[] = (list.docs as Doc[]).filter((d) => (!id || d.id === id) && d.file_url).slice(0, limit);
+        setStatus(`${docs.length} photos and scans to read…`);
         const Tesseract = (await import("tesseract.js")).default;
         const worker = await Tesseract.createWorker("eng");
-
-        // Each page drawn as a sharp image (about 200 dpi), then read by Tesseract.
-        const images: (HTMLCanvasElement | string)[] = [];
-        if (doc.mime_type === "application/pdf") {
-          const pdfjs = await import("pdfjs-dist");
-          pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
-          const pdf = await pdfjs.getDocument({ url: doc.file_url }).promise;
-          for (let n = 1; n <= pdf.numPages; n++) {
-            setStatus(`Drawing page ${n} of ${pdf.numPages}…`);
-            const page = await pdf.getPage(n);
-            const viewport = page.getViewport({ scale: 200 / 72 });
-            const canvas = document.createElement("canvas");
-            canvas.width = Math.floor(viewport.width);
-            canvas.height = Math.floor(viewport.height);
-            await page.render({ canvas, viewport }).promise;
-            images.push(canvas);
+        const done: Row[] = [];
+        for (const doc of docs) {
+          const t0 = performance.now();
+          const images = await pageImages(doc, setStatus);
+          let text = "";
+          let conf = 0;
+          for (let i = 0; i < images.length; i++) {
+            setStatus(`${doc.title}: reading page ${i + 1} of ${images.length}… (${done.length + 1} of ${docs.length})`);
+            const { data } = await worker.recognize(images[i]);
+            text += (i ? "\n\n" : "") + data.text;
+            conf += data.confidence;
           }
-        } else {
-          images.push(doc.file_url);
-        }
-
-        let text = "";
-        let conf = 0;
-        for (let i = 0; i < images.length; i++) {
-          setStatus(`Reading page ${i + 1} of ${images.length}…`);
-          const { data } = await worker.recognize(images[i]);
-          text += (i ? "\n\n" : "") + data.text;
-          conf += data.confidence;
+          const row: Row = {
+            id: doc.id,
+            title: doc.title,
+            kind: doc.kind,
+            pages: images.length,
+            seconds: Math.round((performance.now() - t0) / 100) / 10,
+            confidence: Math.round(conf / images.length),
+            costUsd: doc.cost_usd,
+            claudeChars: doc.full_text.length,
+            ocrChars: text.length,
+            checks: doc.details.map((d) => ({ kind: d.kind, label: d.label, value: d.value, found: check(d.value, text) })),
+            ocrText: text,
+          };
+          done.push(row);
+          setRows([...done]);
+          (window as unknown as { __ocr: Row[] }).__ocr = done;
         }
         await worker.terminate();
-
-        const claudeValues = keyValues(doc.text);
-        const ocr = squash(text);
-        const missing = claudeValues.filter((v) => !ocr.includes(squash(v)));
-        const r: Result = {
-          title: doc.title,
-          pages: images.length,
-          seconds: Math.round((performance.now() - t0) / 100) / 10,
-          confidence: Math.round(conf / images.length),
-          ocrText: text,
-          checked: claudeValues.length,
-          matched: claudeValues.length - missing.length,
-          missing,
-        };
-        setResult(r);
-        (window as unknown as { __ocr: Result }).__ocr = r;
         setStatus("Done");
       } catch (e) {
         setStatus(`Error: ${e instanceof Error ? e.message : String(e)}`);
       }
     })();
-  }, [id]);
+  }, [id, limit]);
 
   return (
     <main className="wrap">
       <h2>OCR test</h2>
       <p className="muted" id="ocr-status">{status}</p>
-      {result && (
-        <div className="box">
-          <p>
-            <strong>{result.title}</strong> · {result.pages} pages · {result.seconds}s · confidence {result.confidence}/100
-          </p>
-          <p>
-            Numbers, amounts and dates from Claude&apos;s reading also found by Tesseract: {result.matched} of {result.checked}
-          </p>
-          {result.missing.length > 0 && <p>Missing or misread: {result.missing.join(", ")}</p>}
-          <pre style={{ whiteSpace: "pre-wrap", fontSize: 11 }}>{result.ocrText}</pre>
-        </div>
-      )}
+      {rows.map((r) => {
+        const yes = r.checks.filter((c) => c.found !== "no").length;
+        return (
+          <div className="box" key={r.id} style={{ marginBottom: 16 }}>
+            <p>
+              <strong>{r.title}</strong> · {r.kind} · {r.pages} page(s) · {r.seconds}s · confidence {r.confidence}/100 · details found {yes} of{" "}
+              {r.checks.length}
+            </p>
+            <ul style={{ fontSize: 12 }}>
+              {r.checks
+                .filter((c) => c.found !== "yes")
+                .map((c, i) => (
+                  <li key={i}>
+                    {c.found === "no" ? "MISSING" : "close"} · {c.kind} · {c.label}: {c.value}
+                  </li>
+                ))}
+            </ul>
+            <details>
+              <summary>Free reader text</summary>
+              <pre style={{ whiteSpace: "pre-wrap", fontSize: 11 }}>{r.ocrText}</pre>
+            </details>
+          </div>
+        );
+      })}
     </main>
   );
 }

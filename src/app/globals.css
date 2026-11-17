@@ -19,8 +19,6 @@ html, body {
 }
 
 body {
-  background-image: radial-gradient(rgba(11, 11, 11, 0.08) 1px, transparent 1px);
-  background-size: 18px 18px;
   min-height: 100vh;
 }
 
@@ -129,7 +127,7 @@ a.row:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--ink)
 .results > .box-label { margin-bottom: 0; }
 
 /* --- sign-in page: one centered card (Wispr Flow style, Docketr colors) --- */
-.auth { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 28px 16px 32px; background: #ecead9; background-image: radial-gradient(rgba(11,11,11,0.09) 1px, transparent 1px); background-size: 18px 18px; }
+.auth { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 28px 16px 32px; background: #ecead9; }
 .auth-logo { display: flex; align-items: center; gap: 10px; }
 .auth-card { width: 100%; max-width: 380px; margin-top: 28px; display: flex; flex-direction: column; gap: 18px; padding: 36px 32px 32px; background: var(--bg); border: 1.5px solid var(--line); box-shadow: 6px 6px 0 var(--ink); }
 .auth-card h1 { font-size: 36px; letter-spacing: -0.04em; font-weight: 400; text-align: center; margin-bottom: 4px; }
