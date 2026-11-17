@@ -557,7 +557,7 @@ button.sources-num { border: none; cursor: pointer; padding: 0; }
 .rem-fold > summary::before { content: "▸ "; }
 .rem-fold[open] > summary::before { content: "▾ "; }
 
-.rem-bar { margin-top: 24px; padding: 10px 0; border-top: 1px dashed rgba(11, 11, 11, 0.25); border-bottom: 1px dashed rgba(11, 11, 11, 0.25); font-family: var(--font-sans); font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+.rem-bar { margin-top: 24px; padding: 10px 0; font-family: var(--font-sans); font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
 .rem-bar-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; }
 .rem-status { display: inline-flex; align-items: center; gap: 8px; }
 .rem-dot { width: 7px; height: 7px; background: var(--muted); display: inline-block; }
@@ -814,8 +814,8 @@ a.row:active { transform: translate(1px, 1px); box-shadow: 2px 2px 0 var(--ink);
 /* Settings and Document page: plain sections (no boxes, backgrounds or shadows), like Files and the Ask history */
 .set-box.box { background: none; border: none; box-shadow: none; padding: 0; }
 .set-box .set-row:first-child { border-top: 1px solid rgba(11, 11, 11, 0.12); }
-.histlist-box > .histlist-section:has(> .histlist-item), .set-box .histlist-section:has(> .histlist-item) { background: none; border: none; box-shadow: none; padding: 0; }
-.histlist-box > .histlist-section > .histlist-item.box { background: none; }
+.histlist-box > .histlist-section:has(> .histlist-item), .rem-fold > .histlist-section:has(> .histlist-item), .set-box .histlist-section:has(> .histlist-item) { background: none; border: none; box-shadow: none; padding: 0; }
+.histlist-box > .histlist-section > .histlist-item.box, .rem-fold > .histlist-section > .histlist-item.box { background: none; }
 .doc-page .results > .box, .doc-page .box.kd-glance, .doc-page .box.kd-all { background: none; border: none; box-shadow: none; padding: 0; }
 .doc-page .kd-glance .box-label, .doc-page .kd-all .box-label { margin-bottom: 8px; }
 .doc-page .results { gap: 28px; }
@@ -852,3 +852,6 @@ a.row:active { transform: translate(1px, 1px); box-shadow: 2px 2px 0 var(--ink);
 /* Sign up, one step at a time */
 .auth-step { margin: 0; font-family: var(--font-sans); font-size: 14px; padding: 10px 0; border-bottom: 1.5px solid var(--line); display: flex; justify-content: space-between; gap: 12px; }
 .auth-hint { margin: -6px 0 0; font-family: var(--font-sans); font-size: 12px; color: var(--muted); }
+
+/* Folders: a date, when one is needed, follows the name in grey (Helan, 2026-11-17). */
+.tree-docdate { color: var(--muted); white-space: nowrap; }

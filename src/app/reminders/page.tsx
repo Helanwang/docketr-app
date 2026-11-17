@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
 import { dedupeDeadlines, deadlinesOf, prettyDay, resendReady, statusMapOf, today, whenText, type Deadline } from "@/lib/reminders";
 import { Header } from "../detail";
-import { Footer } from "../footer";
 import { RemindersPanel } from "./panel";
 import { DeadlineCard, type CardItem } from "./deadline-card";
 
@@ -32,8 +31,9 @@ export default async function RemindersPage() {
   // Open deadlines that are overdue or due within a week need you now; the rest can wait.
   const open = all.filter((d) => d.status === "open");
   // Overdue by more than 2 weeks is old news: tucked away so it doesn't bury what's coming up.
-  const pastDue = open.filter((d) => d.daysLeft < -14);
-  const needsAction = open.filter((d) => d.daysLeft >= -14 && d.daysLeft <= 7);
+  // A deadline moves to Past due the day after its date (Helan, 2026-11-17); due today stays in Due soon.
+  const pastDue = open.filter((d) => d.daysLeft < 0);
+  const needsAction = open.filter((d) => d.daysLeft >= 0 && d.daysLeft <= 7);
   const later = open.filter((d) => d.daysLeft > 7);
   const snoozed = all.filter((d) => d.status === "snoozed");
   const done = all.filter((d) => d.status === "done").slice(-10).reverse();
@@ -68,7 +68,7 @@ export default async function RemindersPage() {
       )}
 
       {[
-        ["DUE SOON", needsAction, "Nothing due in the next week."],
+        ["DUE SOON", needsAction, null], // hidden when empty (Helan, 2026-11-17)
         ["LATER", later, null],
         ["SNOOZED", snoozed, null],
         ["PAST DUE", pastDue, null],
@@ -90,7 +90,7 @@ export default async function RemindersPage() {
               {title === "PAST DUE" ? (
                 <details className="rem-fold">
                   <summary>
-                    {title as string} ({items.length}) · more than 2 weeks overdue
+                    {title as string} ({items.length})
                   </summary>
                   {rows}
                 </details>
@@ -109,7 +109,6 @@ export default async function RemindersPage() {
         );
       })}
 
-      <Footer />
     </main>
   );
 }

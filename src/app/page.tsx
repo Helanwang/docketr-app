@@ -6,7 +6,6 @@ import { Header } from "./detail";
 import { Uploader } from "./uploader";
 import { PendingUploads } from "./pending-uploads";
 import { DocumentList, type ListDoc } from "./document-list";
-import { Footer } from "./footer";
 import { FirstRun } from "./first-run";
 import { PlanRequired } from "./plan-required";
 import { getPlan, hasAccess } from "@/lib/plan";
@@ -123,7 +122,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ v
         <DocumentList docs={listDocs} switcher={<ViewSwitch view="list" />} />
       )}
 
-      <Footer />
     </main>
   );
 }

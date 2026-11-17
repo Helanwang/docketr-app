@@ -45,7 +45,13 @@ export function DeadlineCard({ item, canEdit }: { item: CardItem; canEdit: boole
 
   const overdue = item.status === "open" && item.daysLeft < 0;
   const due =
-    item.status === "done" ? "Done" : item.status === "snoozed" ? `Snoozed to ${item.snoozedUntil}` : item.when;
+    item.status === "done"
+      ? "Done"
+      : item.status === "snoozed"
+        ? `Snoozed to ${item.snoozedUntil}`
+        : item.daysLeft < 0
+          ? "Past due" // the Past due list: just the label and the date, like Done (Helan, 2026-11-17)
+          : item.when;
 
   // Same look as History: one box per item, blue bullet, title and a quiet line under it,
   // the right side holds the timing, and clicking opens the quote and the buttons.

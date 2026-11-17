@@ -5,7 +5,6 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
 import { Header } from "../detail";
-import { Footer } from "../footer";
 import {
   PLUS_PRICE,
   CREDITS_PER_QUESTION,
@@ -116,7 +115,6 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
 
       </div>
 
-      <Footer />
     </main>
   );
 }

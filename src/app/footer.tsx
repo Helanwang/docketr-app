@@ -1,4 +1,5 @@
-// Small footer used on every page, with the privacy link.
+// Small footer with the privacy link. Not shown on the app's tabs any more (Helan, 2026-11-17):
+// Privacy, Terms, Send feedback and Sign out are in Settings.
 import Link from "next/link";
 
 export function Footer() {

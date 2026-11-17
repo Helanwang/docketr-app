@@ -20,23 +20,65 @@ export type TreeDoc = {
 
 type Node = { name: string; children: Map<string, Node>; docs: TreeDoc[] };
 
+// Saved names carry their date in different places ("2025-05 Clark County Immunization Report",
+// "IRS Wage and Income Transcript 2024", "Financial Aid Summary 2025-26", or none). The tree shows
+// every name the same way: the name, then (only when needed, see needsDate) the date after it in
+// brackets, "Month Year" when the month is known: "Official Transcript (Jan 2025)" (Helan, 2026-11-17).
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function splitName(name: string, details: TreeDoc["details"] = []): { name: string; date: string | null } {
+  // 1. Date in front: "2025-05 Name" or "2025 Name".
+  const front = name.match(/^(\d{4})(?:-(\d{2}))?(?:-\d{2})?\s+(.+)$/);
+  const rest = front ? front[3] : name;
+  // 2. A year (or school/aid year like 2025-26) at the end: "Transcript 2024". This is the year the
+  //    paper is about (tax year, aid year), so it wins over the date in front (when it was printed).
+  const end = rest.match(/^(.+?)\s+\(?((?:19|20)\d{2}(?:\s*[-–]\s*(?:\d{4}|\d{2}))?)\)?$/);
+  if (end) return { name: end[1], date: end[2].replace(/\s*[-–]\s*/, "-") };
+  if (front) {
+    const month = front[2] ? MONTHS[Number(front[2]) - 1] : undefined;
+    return { name: rest, date: month ? `${month} ${front[1]}` : front[1] };
+  }
+  // 3. No date in the name: the tax or aid year from the saved details ("Tax period requested: 12-31-2023").
+  const yearDetail = details.find((x) => /tax (year|period)|aid year|academic year/i.test(x.label ?? ""));
+  const year = yearDetail?.value?.match(/(?:19|20)\d{2}(?!.*(?:19|20)\d{2})/)?.[0];
+  return { name, date: year ?? null };
+}
+
+// A date is shown only when it tells papers apart or matters on its own: school and tax papers
+// (transcripts, financial aid, tax forms come every year), and any document with another of the
+// same kind (same type or same name) in its folder. Everything else shows just its name.
+const DATED_AREAS = ["school", "taxes"];
+function needsDate(d: TreeDoc, siblings: TreeDoc[]) {
+  if (DATED_AREAS.includes((d.folder_path?.[0] ?? "").toLowerCase())) return true;
+  const name = splitName(d.display_name || d.title).name.toLowerCase();
+  const type = (d.document_type || "").toLowerCase().trim();
+  return siblings.some(
+    (o) =>
+      o.id !== d.id &&
+      (splitName(o.display_name || o.title).name.toLowerCase() === name || (type !== "" && type !== "other" && (o.document_type || "").toLowerCase().trim() === type)),
+  );
+}
+
 function newNode(name: string): Node {
   return { name, children: new Map(), docs: [] };
 }
+
+// The tree shows two levels, area › folder (Helan, 2026-11-17). Saved paths still carry the
+// year as a third part; it just isn't shown as its own folder any more.
+const SHOWN_LEVELS = 2;
 
 function buildTree(docs: TreeDoc[], made: string[][]): Node {
   const root = newNode("");
   // Folders you created show up even when nothing is inside yet.
   for (const path of made) {
     let node = root;
-    for (const part of path) {
+    for (const part of path.slice(0, SHOWN_LEVELS)) {
       if (!node.children.has(part)) node.children.set(part, newNode(part));
       node = node.children.get(part)!;
     }
   }
   for (const d of docs) {
     let node = root;
-    for (const part of d.folder_path ?? ["Not filed yet"]) {
+    for (const part of (d.folder_path ?? ["Not filed yet"]).slice(0, SHOWN_LEVELS)) {
       if (!node.children.has(part)) node.children.set(part, newNode(part));
       node = node.children.get(part)!;
     }
@@ -187,7 +229,17 @@ function Folder({ node, depth, path, h, openAll }: { node: Node; depth: number; 
             }}
             onDragEnd={() => h.onDragDoc(null)}
           >
-            <span className="tree-docname">{d.display_name || d.title}</span>
+            {(() => {
+              const n = splitName(d.display_name || d.title, d.details);
+              return (
+                <>
+                  <span className="tree-docname">
+                    {n.name}
+                    {n.date && needsDate(d, node.docs) && <span className="tree-docdate"> ({n.date})</span>}
+                  </span>
+                </>
+              );
+            })()}
           </button>
         ))}
       </div>
@@ -197,20 +249,20 @@ function Folder({ node, depth, path, h, openAll }: { node: Node; depth: number; 
   return depth === 0 ? <div className="box tree-area">{folder}</div> : folder;
 }
 
-// "Move to…": pick or type an area, a folder and a year. New names make new folders.
+// "Move to…": pick or type an area and a folder. New names make new folders. The document keeps
+// its saved year (no longer shown as a folder level).
 function MovePanel({ doc, docs, areas, onSave, onCancel }: { doc: TreeDoc; docs: TreeDoc[]; areas: string[]; onSave: (path: string[]) => Promise<void>; onCancel: () => void }) {
   const cur = doc.folder_path ?? [];
   const [area, setArea] = useState(cur[0] ?? "");
   const [topic, setTopic] = useState(cur[1] ?? "");
-  const [year, setYear] = useState(cur[2] ?? "");
+  const year = cur[2] ?? "";
   const [busy, setBusy] = useState(false);
 
   const allAreas = [...new Set([...areas, ...docs.flatMap((d) => (d.folder_path?.[0] ? [d.folder_path[0]] : []))])];
   const topics = [...new Set(docs.flatMap((d) => (d.folder_path && d.folder_path[0] === area && d.folder_path[1] ? [d.folder_path[1]] : [])))];
-  const years = [...new Set(docs.flatMap((d) => (d.folder_path?.[2] ? [d.folder_path[2]] : [])))].sort().reverse();
-  const path = [area, topic, year].map((x) => x.trim()).filter(Boolean);
-  // A level can't be skipped: no folder without an area, no year without a folder.
-  const valid = area.trim() !== "" && !(year.trim() && !topic.trim());
+  // The year is kept only when there's a folder to keep it in (a level can't be skipped).
+  const path = (topic.trim() ? [area, topic, year] : [area]).map((x) => x.trim()).filter(Boolean);
+  const valid = area.trim() !== "";
 
   async function go() {
     setBusy(true);
@@ -229,13 +281,8 @@ function MovePanel({ doc, docs, areas, onSave, onCancel }: { doc: TreeDoc; docs:
         Folder <span className="muted">(optional)</span>
         <input list="mv-topics" value={topic} maxLength={60} onChange={(e) => setTopic(e.target.value)} placeholder="e.g. Dental" />
       </label>
-      <label>
-        Year <span className="muted">(optional)</span>
-        <input list="mv-years" value={year} maxLength={60} onChange={(e) => setYear(e.target.value)} placeholder="e.g. 2026" />
-      </label>
       <datalist id="mv-areas">{allAreas.map((a) => <option key={a} value={a} />)}</datalist>
       <datalist id="mv-topics">{topics.map((a) => <option key={a} value={a} />)}</datalist>
-      <datalist id="mv-years">{years.map((a) => <option key={a} value={a} />)}</datalist>
       <p className="muted">Pick a name from the list, or type a new one to make a new folder.</p>
       <div className="move-actions">
         <button type="button" className="primary" disabled={!valid || busy} onClick={go}>{busy ? "Moving…" : "Move"}</button>
@@ -252,10 +299,10 @@ function NewFolder({ docs, made, ready, onCreate }: { docs: TreeDoc[]; made: str
   const [parent, setParent] = useState("");
   const [busy, setBusy] = useState(false);
 
-  // Every existing folder that can still hold a sub-folder (up to 3 levels in all).
+  // Every existing folder that can still hold a sub-folder (two levels shown: area › folder).
   const parents = new Map<string, string[]>();
   for (const p of [...docs.flatMap((d) => (d.folder_path ? [d.folder_path] : [])), ...made]) {
-    for (let n = 1; n < 3 && n <= p.length; n++) parents.set(p.slice(0, n).join("\u0001"), p.slice(0, n));
+    for (let n = 1; n < SHOWN_LEVELS && n <= p.length; n++) parents.set(p.slice(0, n).join("\u0001"), p.slice(0, n));
   }
   const options = [...parents.entries()].sort((a, b) => a[1].join(" ").localeCompare(b[1].join(" ")));
 
@@ -404,14 +451,13 @@ export function FilesExplorer({ docs, areas, made, foldersReady }: { docs: TreeD
         {!active && (
           <div className="preview-empty">
             <span className="box-label">PREVIEW</span>
-            <p>Hover over a document to see it here. Click it to keep it open, then you can move it. You can also drag a document onto a folder.</p>
           </div>
         )}
         {active && (
           <>
             <div className="preview-head">
               {active.folder_path && <span className="crumbs">{active.folder_path.join(" › ")}</span>}
-              <strong>{active.display_name || active.title}</strong>
+              <strong>{splitName(active.display_name || active.title).name}</strong>
               <span className="muted">
                 {active.document_type} · {new Date(active.created_at).toLocaleDateString()}
                 {deadlines.length > 0 && ` · ${deadlines.length} deadline${deadlines.length > 1 ? "s" : ""}`}

@@ -7,7 +7,6 @@ import { getUsage, monthStart } from "@/lib/usage";
 import { costSummary } from "@/lib/cost-summary";
 import { resendReady } from "@/lib/reminders";
 import { Header } from "../detail";
-import { Footer } from "../footer";
 import { RemindersPanel } from "../reminders/panel";
 import { PlanButton } from "../plan/plan-button";
 import { DeleteAccount } from "../account/delete-account";
@@ -162,6 +161,14 @@ export default async function SettingsPage() {
               <span className="set-key">Privacy</span>
               <span className="set-val"><Link href="/privacy" className="link">What Docketr keeps</Link></span>
             </div>
+            <div className="set-row">
+              <span className="set-key">Terms</span>
+              <span className="set-val"><Link href="/terms" className="link">Terms of service</Link></span>
+            </div>
+            <div className="set-row">
+              <span className="set-key">Feedback</span>
+              <span className="set-val"><Link href="/feedback" className="link">Send feedback</Link></span>
+            </div>
           </div>
 
           <div className="histlist-section"><h3>DELETE</h3></div>
@@ -170,7 +177,6 @@ export default async function SettingsPage() {
           </div>
         </div>
       </section>
-      <Footer />
     </main>
   );
 }

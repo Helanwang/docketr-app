@@ -2,7 +2,6 @@
 import { redirect } from "next/navigation";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
 import { Header } from "../detail";
-import { Footer } from "../footer";
 import { FeedbackForm } from "./form";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +20,6 @@ export default async function FeedbackPage() {
       <section className="results">
         <FeedbackForm />
       </section>
-      <Footer />
     </main>
   );
 }

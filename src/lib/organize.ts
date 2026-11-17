@@ -27,7 +27,7 @@ export const OrganizeFields = z.object({
   display_name: z
     .string()
     .describe(
-      "A clean file name without extension, formatted '<YYYY-MM> <Issuer or place> <what it is>', e.g. '2025-08 Nevada DMV Interim License' or '2026-01 Bayview Apartment Lease'. Use the document's own date. Omit the month if only the year is known; omit the date entirely if undated. Max 60 characters, no slashes.",
+      "A clean file name without extension, formatted '<YYYY-MM> <Issuer or place> <what it is>', e.g. '2025-08 Nevada DMV Interim License' or '2026-01 Bayview Apartment Lease'. Use the document's own date. Omit the month if only the year is known; omit the date entirely if undated. The date goes only at the start: never repeat a year, tax year or school year later in the name (write '2024 IRS Wage and Income Transcript', not 'IRS Wage and Income Transcript 2024'); for a tax form use its tax year, for a school or aid year use the year it starts. Max 60 characters, no slashes.",
     ),
   area: z.enum(AREAS).describe("The life area this document belongs to."),
   topic: z
