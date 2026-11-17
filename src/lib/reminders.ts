@@ -199,10 +199,12 @@ export function buildEmail(items: Deadline[], opts: { test?: boolean } = {}) {
   const sorted = [...items].sort((a, b) => a.daysLeft - b.daysLeft);
   const first = sorted[0];
   const head = (d: Deadline) => `${d.label}${d.amount ? ` (${d.amount})` : ""}`;
-  // A test looks exactly like a real reminder; only a quiet line at the bottom says it was a test.
-  const subject = sorted.length === 1
+  // A test looks like a real reminder, but its subject starts with "Test:" so it can't be mistaken
+  // for one in the inbox (Helan, 2026-11-17). A quiet line at the bottom also says it was a test.
+  const base = sorted.length === 1
       ? `${head(first)} ${whenText(first.daysLeft)}`
       : `${sorted.length} deadlines coming up. First: ${head(first)}, ${whenText(first.daysLeft)}`;
+  const subject = opts.test ? `Test: ${base}` : base;
 
   // Each deadline is its own headline, "Prescription expires in 7 days", then the date and the
   // exact line from the document as its reference.
