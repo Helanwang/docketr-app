@@ -92,7 +92,8 @@ export function DocumentList({ docs, switcher }: { docs: ListDoc[]; switcher?: R
               className={area === name ? "on" : ""}
               onClick={() => setArea(name)}
             >
-              {name} <span>{count}</span>
+              {/* "All" has no count: the heading already shows the total (Helan, 2026-11-18). */}
+              {name}{name !== "All" && <> <span>{count}</span></>}
             </button>
           ))}
         </div>

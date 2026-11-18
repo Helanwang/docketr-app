@@ -871,3 +871,90 @@ a.row:active { transform: translate(1px, 1px); box-shadow: 2px 2px 0 var(--ink);
 .kd-item > summary:hover .kd-hint, .kd-item > summary:focus-visible .kd-hint, .kd-item[open] .kd-hint { opacity: 1; }
 .kd-quote { display: block; margin: 0 0 10px; padding-left: 10px; border-left: 2px solid var(--blue); font-family: var(--font-mono); font-size: 12px; color: var(--muted); quotes: "“" "”"; overflow-wrap: anywhere; }
 @media (min-width: 561px) { .kd-quote { margin-left: calc(40% + 7px); } }
+
+/* Reminders: shorter rows (Helan, 2026-11-18). Timing and date sit on one line, no ▾ arrow
+   (the row still opens on click, "Close ▴" shows while open), less padding. */
+.rem-item .histlist-row { padding-top: 7px; padding-bottom: 7px; align-items: center; }
+.rem-item .histlist-row::before { top: 50%; transform: translateY(-50%); }
+.rem-item .histlist-main { gap: 0; }
+.rem-item .histlist-preview { white-space: nowrap; font-size: 12px; }
+.rem-item .histlist-meta { flex-direction: row; align-items: center; gap: 10px; }
+.rem-item:not(.open) .histlist-toggle { display: none; }
+@media (max-width: 560px) {
+  .rem-item .histlist-row { align-items: flex-start; gap: 2px; }
+  .rem-item .histlist-row::before { top: 14px; transform: none; }
+  .rem-item .histlist-main { width: 100%; }
+  .rem-item .histlist-preview { overflow: hidden; text-overflow: ellipsis; }
+  .rem-item .histlist-meta { justify-content: flex-start; }
+}
+
+/* Settings › AI costs: one line, breakdown opens on click (Helan, 2026-11-18). */
+.set-fold > summary { list-style: none; cursor: pointer; }
+.set-fold > summary::-webkit-details-marker { display: none; }
+.set-fold-hint { color: var(--muted); text-decoration: underline; margin-left: 6px; }
+.set-fold-hint::after { content: " ▾"; text-decoration: none; display: inline-block; }
+.set-fold[open] .set-fold-hint::after { content: " ▴"; }
+.set-fold > summary:hover .set-fold-hint { color: var(--ink); }
+
+/* Document page: key facts as one short strip instead of big boxes (Helan, 2026-11-18). */
+.kd-strip { display: flex; flex-wrap: wrap; gap: 14px 0; padding: 14px 0; border-top: 1.5px solid var(--line); border-bottom: 1.5px solid var(--line); font-family: var(--font-sans); }
+.kd-fact { display: flex; flex-direction: column; gap: 2px; padding: 0 22px; border-left: 1px solid rgba(11, 11, 11, 0.15); min-width: 0; }
+.kd-fact:first-child { padding-left: 0; border-left: none; }
+.kd-fact-label { font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.kd-fact-value { font-size: 18px; font-weight: 600; line-height: 1.25; white-space: nowrap; }
+.kd-fact .kd-when { margin-top: 0; font-size: 11px; }
+@media (max-width: 560px) {
+  .kd-strip { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+  .kd-fact { padding: 0; border-left: none; }
+  .kd-fact-value { white-space: normal; overflow-wrap: anywhere; }
+}
+.kd-fact { max-width: 300px; }
+/* Softer strip edges: thin light lines instead of black (Helan, 2026-11-18). */
+.kd-strip { border-top: 1px solid rgba(11, 11, 11, 0.1); border-bottom: 1px solid rgba(11, 11, 11, 0.1); }
+.kd-fact { border-left-color: rgba(11, 11, 11, 0.1); }
+
+/* Document page: name with a small "Original ↗" link beside it (Helan, 2026-11-18). */
+.doc-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.doc-title h2 { margin: 0; }
+.doc-original { font-family: var(--font-sans); font-size: 13px; white-space: nowrap; }
+.doc-page .kd-all > .kd-group:first-of-type h3 { margin-top: 4px; }
+
+/* Document page: Download · Share · Delete as one quiet row of links (Helan, 2026-11-18). */
+.doc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 0; margin-top: 8px; padding-top: 14px; border-top: 1px solid rgba(11, 11, 11, 0.1); font-family: var(--font-sans); font-size: 13px; }
+.doc-actions > a, .doc-actions > .share-open, .doc-actions > .danger { background: none; border: none; box-shadow: none; padding: 0; margin: 0; font: inherit; font-size: 13px; color: var(--muted); text-decoration: underline; cursor: pointer; border-radius: 0; }
+.doc-actions > a:hover, .doc-actions > .share-open:hover { color: var(--ink); }
+.doc-actions > .danger:hover { color: #b3261e; }
+.doc-actions > a + *::before, .doc-actions > .share-open + .danger::before { content: ""; }
+.doc-actions > a:not(:last-child)::after, .doc-actions > .share-open:not(:last-child)::after { content: "·"; display: inline-block; margin: 0 10px; color: var(--muted); text-decoration: none; }
+.doc-actions > .share-panel, .doc-actions > .delete-confirm { flex-basis: 100%; }
+.doc-actions > *:has(+ .share-panel)::after, .doc-actions > *:has(+ .delete-confirm)::after { content: none; }
+
+/* Key-facts strip: equal columns, always one even row, so it never breaks into a ragged
+   second line when the window is narrower (Helan, 2026-11-18). Long values wrap inside their column. */
+.kd-strip { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 0; flex-wrap: nowrap; }
+.kd-strip[data-n="1"] { --n: 1; } .kd-strip[data-n="2"] { --n: 2; } .kd-strip[data-n="3"] { --n: 3; } .kd-strip[data-n="4"] { --n: 4; }
+.kd-strip[data-n="1"], .kd-strip[data-n="2"] { grid-template-columns: repeat(var(--n), minmax(0, max-content)); }
+.kd-fact { max-width: none; padding: 0 16px; }
+.kd-fact-value { white-space: normal; overflow-wrap: anywhere; font-size: clamp(15px, 1.6vw, 18px); }
+@media (max-width: 560px) {
+  .kd-strip { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 0; }
+  .kd-strip[data-n="4"] { grid-template-columns: 1fr 1fr; row-gap: 12px; }
+  .kd-strip[data-n="4"] .kd-fact:nth-child(3) { padding-left: 0; border-left: none; }
+  .kd-fact { padding: 0 10px; border-left: 1px solid rgba(11, 11, 11, 0.1); }
+  .kd-fact:first-child { padding-left: 0; border-left: none; }
+  .kd-fact-value { font-size: 15px; }
+}
+
+/* The strip picks its layout from its own width, not the screen: 4 facts become a 2×2 grid when
+   there isn't room for 4 columns, and words never split in the middle (Helan, 2026-11-18). */
+.kd { container-type: inline-size; }
+.kd-fact-value { overflow-wrap: break-word; word-break: normal; }
+@container (max-width: 520px) {
+  .kd-strip[data-n="4"] { grid-template-columns: 1fr 1fr; row-gap: 12px; }
+  .kd-strip[data-n="4"] .kd-fact:nth-child(3) { padding-left: 0; border-left: none; }
+}
+@container (max-width: 420px) {
+  .kd-strip .kd-fact-value { font-size: 14px; }
+  .kd-strip .kd-fact { padding: 0 10px; }
+  .kd-strip .kd-fact:first-child, .kd-strip[data-n="4"] .kd-fact:nth-child(3) { padding-left: 0; }
+}

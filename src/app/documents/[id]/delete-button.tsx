@@ -28,7 +28,7 @@ export function DeleteButton({ id }: { id: string }) {
   if (!asking) {
     return (
       <button type="button" className="danger" onClick={() => setAsking(true)}>
-        Delete this document
+        Delete
       </button>
     );
   }

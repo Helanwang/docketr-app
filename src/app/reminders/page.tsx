@@ -1,9 +1,8 @@
-// The Reminders tab: your upcoming deadlines, the on/off switch, and a test-email button.
+// The Reminders tab: your upcoming deadlines. The on/off switch and test email live in Settings (Helan, 2026-11-18).
 import { redirect } from "next/navigation";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
-import { dedupeDeadlines, deadlinesOf, prettyDay, resendReady, statusMapOf, today, whenText, type Deadline } from "@/lib/reminders";
+import { dedupeDeadlines, deadlinesOf, prettyDay, statusMapOf, today, whenText, type Deadline } from "@/lib/reminders";
 import { Header } from "../detail";
-import { RemindersPanel } from "./panel";
 import { DeadlineCard, type CardItem } from "./deadline-card";
 
 export const dynamic = "force-dynamic";
@@ -38,24 +37,9 @@ export default async function RemindersPage() {
   const snoozed = all.filter((d) => d.status === "snoozed");
   const done = all.filter((d) => d.status === "done").slice(-10).reverse();
 
-  // No profile row yet means reminders are on. An error means update-6 hasn't been run.
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("reminders_enabled")
-    .maybeSingle();
-  const enabled = profile?.reminders_enabled ?? true;
-
   return (
     <main className="wrap">
       <Header email={auth.user.email} />
-
-      {profileError && (
-        <div className="box error">
-          Reminders aren&apos;t set up yet. Run supabase/update-6-reminders.sql in the Supabase SQL Editor.
-        </div>
-      )}
-
-      <RemindersPanel enabled={enabled} resendReady={resendReady()} disabled={Boolean(profileError)} />
 
       {statusError && (
         <div className="box error">

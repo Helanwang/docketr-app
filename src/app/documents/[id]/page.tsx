@@ -43,25 +43,29 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
       <section className="results">
         <div className="box">
           {/* The type label and folder path were removed to keep the top clean (Helan, 2026-11-17). */}
-          <h2>{shownName}</h2>
+          {/* A small "Original ↗" link sits beside the name instead of its own line (Helan, 2026-11-18). */}
+          <div className="doc-title">
+            <h2>{shownName}</h2>
+            {signed?.signedUrl && (
+              <a className="link doc-original" href={signed.signedUrl} target="_blank" rel="noreferrer">Original ↗</a>
+            )}
+          </div>
           <p>{doc.summary}</p>
           {signed?.signedUrl && isImage && (
             // eslint-disable-next-line @next/next/no-img-element -- the user's own private file
             <img src={signed.signedUrl} alt="Your uploaded document" className="preview" />
           )}
-          {signed?.signedUrl && !isImage && (
-            <p><a className="link" href={signed.signedUrl} target="_blank" rel="noreferrer">Open the original PDF ↗</a></p>
-          )}
         </div>
 
         <KeyDetails details={details} />
 
-        <ShareButton target={{ kind: "document", documentId: doc.id, name: doc.display_name || doc.title }} />
-
-        <div className="actions">
+        {/* One quiet row instead of three big pieces (Helan, 2026-11-18). Share and Delete
+            still open their panels below the row. */}
+        <div className="doc-actions">
           {download?.signedUrl && (
-            <a className="btn" href={download.signedUrl}>Download as {fileName}</a>
+            <a className="link" href={download.signedUrl} title={`Downloads as ${fileName}`}>Download</a>
           )}
+          <ShareButton target={{ kind: "document", documentId: doc.id, name: doc.display_name || doc.title }} />
           <DeleteButton id={doc.id} />
         </div>
       </section>

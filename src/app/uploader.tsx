@@ -70,7 +70,6 @@ export function UploadBar() {
           }}
         />
         <strong>{busy ? (total > 1 ? `Reading ${total} files · ${finished} done…` : "Reading…") : dragging ? "Drop to upload" : "+ Upload"}</strong>
-        {!busy && !dragging && <span className="upload-bar-hint">Choose or drop photos and PDFs · up to {MAX_FILES} at once</span>}
       </label>
       {dragging && <div className="drop-veil" aria-hidden>Drop photos or PDFs to upload</div>}
     </>

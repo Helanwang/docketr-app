@@ -35,6 +35,8 @@ export default async function SettingsPage() {
   // One credit is worth USD_PER_CREDIT of real cost. "Covered 2.1x" = the credits charged are worth 2.1x the real cost.
   const coverage = (l: { count: number; total: number }, charged: number) =>
     l.count && l.total > 0 ? ` · real cost is ${(l.total / l.count / USD_PER_CREDIT).toFixed(1)} credits' worth, so covered ${((charged * USD_PER_CREDIT) / (l.total / l.count)).toFixed(1)}x` : "";
+  const covered = (l: { count: number; total: number }, charged: number) =>
+    l.count && l.total > 0 ? `${((charged * USD_PER_CREDIT) / (l.total / l.count)).toFixed(1)}x` : "";
   const planText =
     plan.kind === "owner"
       ? "Owner account (no plan needed, no limits)"
@@ -105,27 +107,35 @@ export default async function SettingsPage() {
                   <p className="muted set-note">The cost log isn&apos;t set up yet. Run supabase/update-17-costs.sql in Supabase. After that, every upload and question is recorded here with its real cost.</p>
                 ) : (
                   <>
-                    <div className="set-row">
-                      <span className="set-key">Per upload</span>
-                      <span className="set-val">{avg(costs.upload)} real cost · {costs.upload.count} so far · {usd(costs.upload.total)} total</span>
-                    </div>
-                    <div className="set-row">
-                      <span className="set-key">Credits charged</span>
-                      <span className="set-val">{CREDITS_PER_UPLOAD} per upload{coverage(costs.upload, CREDITS_PER_UPLOAD)}</span>
-                    </div>
-                    <div className="set-row">
-                      <span className="set-key">Per question</span>
-                      <span className="set-val">{avg(costs.question)} real cost · {costs.question.count} so far · {usd(costs.question.total)} total</span>
-                    </div>
-                    <div className="set-row">
-                      <span className="set-key">Credits charged</span>
-                      <span className="set-val">{CREDITS_PER_QUESTION} per question{coverage(costs.question, CREDITS_PER_QUESTION)}</span>
-                    </div>
-                    <div className="set-row">
-                      <span className="set-key">This month</span>
-                      <span className="set-val">{usd((costsMonth?.upload.total ?? 0) + (costsMonth?.question.total ?? 0) + (costsMonth?.other.total ?? 0))} on your account</span>
-                    </div>
-                    <p className="muted set-note">Covered 2x or more is healthy; under 1x loses money.</p>
+                    {/* One line by default; the full breakdown opens on click (Helan, 2026-11-18). */}
+                    <details className="set-fold">
+                      <summary className="set-row">
+                        <span className="set-key">This month</span>
+                        <span className="set-val">
+                          {usd((costsMonth?.upload.total ?? 0) + (costsMonth?.question.total ?? 0) + (costsMonth?.other.total ?? 0))} real cost
+                          {covered(costs.upload, CREDITS_PER_UPLOAD) && ` · covered ${covered(costs.upload, CREDITS_PER_UPLOAD)} on uploads`}
+                          {covered(costs.question, CREDITS_PER_QUESTION) && `, ${covered(costs.question, CREDITS_PER_QUESTION)} on questions`}
+                          <span className="set-fold-hint"> Details</span>
+                        </span>
+                      </summary>
+                      <div className="set-row">
+                        <span className="set-key">Per upload</span>
+                        <span className="set-val">{avg(costs.upload)} real cost · {costs.upload.count} so far · {usd(costs.upload.total)} total</span>
+                      </div>
+                      <div className="set-row">
+                        <span className="set-key">Credits charged</span>
+                        <span className="set-val">{CREDITS_PER_UPLOAD} per upload{coverage(costs.upload, CREDITS_PER_UPLOAD)}</span>
+                      </div>
+                      <div className="set-row">
+                        <span className="set-key">Per question</span>
+                        <span className="set-val">{avg(costs.question)} real cost · {costs.question.count} so far · {usd(costs.question.total)} total</span>
+                      </div>
+                      <div className="set-row">
+                        <span className="set-key">Credits charged</span>
+                        <span className="set-val">{CREDITS_PER_QUESTION} per question{coverage(costs.question, CREDITS_PER_QUESTION)}</span>
+                      </div>
+                      <p className="muted set-note">Covered 2x or more is healthy; under 1x loses money.</p>
+                    </details>
                   </>
                 )}
               </div>
