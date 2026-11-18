@@ -1,5 +1,7 @@
 // POST /api/share   create a share link for one answer or one document.
-//   { kind: "answer", question, parts, days }   or   { kind: "document", document_id, days }
+//   { kind: "answer", question, parts, days }   or   { kind: "document", document_id, days, detail_indexes? }
+// With detail_indexes, the link shows only those details: no summary and no original file
+// (Helan, 2026-11-18: share a few boxes instead of the whole document).
 // The link shows a frozen copy of exactly that answer or document (built here, from the
 // user's own data only), plus private links to the original files that expire with the share.
 // GET /api/share     list your share links.
@@ -72,16 +74,30 @@ export async function POST(request: Request) {
       .eq("id", body.document_id)
       .single();
     if (!doc) return fail("Document not found.", 404);
-    const { data: signed } = await supabase.storage.from("documents").createSignedUrl(doc.file_path, seconds);
+    const all = Array.isArray(doc.details) ? (doc.details as unknown[]) : [];
+    const picked: number[] | null = Array.isArray(body.detail_indexes)
+      ? [...new Set((body.detail_indexes as unknown[]).filter((n): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) < all.length))]
+          .sort((a, b) => a - b)
+      : null;
+    if (picked && picked.length === 0) return fail("Pick at least one detail to share.", 400);
     kind = "document";
-    title = doc.display_name || doc.title;
-    payload = {
-      name: title,
-      type: doc.document_type,
-      summary: doc.summary,
-      details: doc.details,
-      file: { mime: doc.mime_type, url: signed?.signedUrl ?? null },
-    };
+    // Shown without the leading "2026-06 " date, like the rest of the app.
+    const name = (doc.display_name || doc.title).replace(/^\d{4}(-\d{2})?\s+/, "");
+    if (picked) {
+      // Only the picked details. No summary and no file link, so nothing else in the paper leaks.
+      title = `${name} (${picked.length} detail${picked.length === 1 ? "" : "s"})`;
+      payload = { name, type: doc.document_type, partial: true, details: picked.map((i) => all[i]) };
+    } else {
+      const { data: signed } = await supabase.storage.from("documents").createSignedUrl(doc.file_path, seconds);
+      title = name;
+      payload = {
+        name,
+        type: doc.document_type,
+        summary: doc.summary,
+        details: doc.details,
+        file: { mime: doc.mime_type, url: signed?.signedUrl ?? null },
+      };
+    }
   } else {
     return fail("Pick an answer or a document to share.", 400);
   }

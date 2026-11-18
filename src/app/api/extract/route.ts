@@ -85,9 +85,13 @@ export async function POST(request: Request) {
     };
     let { data: row, error: insertError } = await supabase
       .from("documents")
-      .insert({ ...fields, one_liner: details.one_liner })
+      .insert({ ...fields, one_liner: details.one_liner, about: details.about })
       .select("id")
       .single();
+    // If update-19 (the about column) hasn't been run yet, save without it.
+    if (insertError?.message.includes("about")) {
+      ({ data: row, error: insertError } = await supabase.from("documents").insert({ ...fields, one_liner: details.one_liner }).select("id").single());
+    }
     // If update-9 (the one_liner column) hasn't been run yet, save without it.
     if (insertError?.message.includes("one_liner")) {
       ({ data: row, error: insertError } = await supabase.from("documents").insert(fields).select("id").single());

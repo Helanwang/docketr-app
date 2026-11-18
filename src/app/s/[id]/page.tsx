@@ -12,7 +12,7 @@ export const metadata = { title: "Shared with Docketr", robots: { index: false, 
 type Source = { doc_id: string; title: string; quote: string };
 type Part = { text: string; sources: Source[] };
 type AnswerPayload = { question: string; parts: Part[]; files: Record<string, { name: string; mime: string; url: string | null }> };
-type DocPayload = { name: string; type: string; summary: string; details: DetailItem[]; file: { mime: string; url: string | null } };
+type DocPayload = { name: string; type: string; summary?: string; partial?: boolean; details: DetailItem[]; file?: { mime: string; url: string | null } };
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
@@ -92,6 +92,18 @@ function SharedAnswer({ p }: { p: AnswerPayload }) {
 }
 
 function SharedDocument({ p }: { p: DocPayload }) {
+  if (p.partial) {
+    // A few picked details only (no summary, no original file).
+    return (
+      <>
+        <div className="box">
+          <span className="box-label">FROM {(p.type || "a document").toUpperCase()}</span>
+          <h2>{p.name}</h2>
+        </div>
+        <KeyDetails details={p.details ?? []} plain />
+      </>
+    );
+  }
   return (
     <>
       <div className="box">
@@ -134,7 +146,7 @@ export default async function SharePage({ params }: { params: Promise<{ id: stri
   return (
     <Shell>
       <p className="share-note">
-        Someone shared this {share.kind === "answer" ? "answer" : "document"} with you. The link works until {until}.
+        Someone shared {share.kind === "answer" ? "this answer" : (share.payload as DocPayload).partial ? "a few details from a document" : "this document"} with you. The link works until {until}.
       </p>
       <div className="results share-body">
         {share.kind === "answer" ? <SharedAnswer p={share.payload as AnswerPayload} /> : <SharedDocument p={share.payload as DocPayload} />}

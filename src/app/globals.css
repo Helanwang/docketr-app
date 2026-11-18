@@ -958,3 +958,83 @@ a.row:active { transform: translate(1px, 1px); box-shadow: 2px 2px 0 var(--ink);
   .kd-strip .kd-fact { padding: 0 10px; }
   .kd-strip .kd-fact:first-child, .kd-strip[data-n="4"] .kd-fact:nth-child(3) { padding-left: 0; }
 }
+
+/* Strip facts open to show their source line (Helan, 2026-11-18). */
+.kd-fact-item > summary { list-style: none; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.kd-fact-item > summary::-webkit-details-marker { display: none; }
+.kd-fact-item > summary:hover .kd-fact-value { text-decoration: underline; }
+.kd-fact-full { display: block; margin-top: 6px; font-size: 13px; }
+.doc-page .kd-fact-quote { margin: 6px 0 0 !important; font-size: 11px; }
+
+/* Document page: To do as a checklist, synced with Reminders (Helan, 2026-11-18).
+   A small square box replaces the blue square; done rows turn grey and sink to the bottom. */
+.kd-label.kd-todo { padding-left: 0; display: flex; align-items: flex-start; gap: 9px; }
+.kd-label.kd-todo::before { content: none; }
+.todo-check { flex-shrink: 0; width: 15px; height: 15px; margin-top: 1px; padding: 0; border: 1.5px solid var(--blue); background: transparent; color: var(--bg); font-size: 11px; line-height: 12px; font-weight: 700; text-align: center; cursor: pointer; border-radius: 0; }
+.todo-check:hover { background: rgba(37, 99, 235, 0.12); }
+.todo-check.on { background: var(--blue); }
+.todo-check.err { border-color: #b3261e; }
+.todo-check:disabled { opacity: 0.5; cursor: wait; }
+/* Done: greyed, not crossed out (Helan, 2026-11-18). */
+.kd-item.is-done .kd-label, .kd-row.is-done .kd-label, .kd-item.is-done .kd-value, .kd-row.is-done .kd-value { color: var(--muted); }
+.todo-snooze { display: block; margin: -4px 0 10px; font-size: 12px; }
+@media (min-width: 561px) { .todo-snooze { margin-left: calc(40% + 7px); } }
+.todo-snooze .link { font-size: 12px; }
+
+/* Document page: on wide screens the original fills the right side of the screen, top to bottom,
+   with a thin line between it and the details, and scrolls through every page (Helan, 2026-11-18).
+   Narrower screens keep the old layout: photos under the summary, PDFs through "Original ↗". */
+.doc-layout { display: block; }
+.doc-side { display: none; }
+@media (min-width: 1180px) {
+  .doc-page.wrap:has(.doc-side) { padding-right: calc(42vw + 40px); }
+  .doc-side { display: block; position: fixed; top: 0; right: 0; bottom: 0; width: 42vw; border-left: 1px solid rgba(11, 11, 11, 0.15); background: #ecebe4; z-index: 5; }
+  .doc-side iframe { display: block; width: 100%; height: 100%; border: 0; }
+  .doc-side-scroll { height: 100%; overflow-y: auto; padding: 24px; box-sizing: border-box; }
+  .doc-side-scroll img { display: block; width: 100%; height: auto; box-shadow: 0 1px 6px rgba(11, 11, 11, 0.15); }
+  .doc-preview-inline { display: none; }
+}
+
+/* Share › Pick details: tick the details to share (Helan, 2026-11-18). */
+.share-pick { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow-y: auto; border-top: 1px solid rgba(11, 11, 11, 0.1); }
+.share-pick li { border-bottom: 1px solid rgba(11, 11, 11, 0.1); }
+.share-pick label { display: grid; grid-template-columns: 18px minmax(110px, 2fr) 3fr; gap: 10px; align-items: start; padding: 8px 0; font-size: 13px; cursor: pointer; }
+.share-pick input { margin: 2px 0 0; accent-color: var(--blue); width: 15px; height: 15px; cursor: pointer; }
+.share-pick-label { color: var(--muted); }
+.share-pick-value { font-weight: 500; overflow-wrap: anywhere; }
+.share-pick label:hover .share-pick-value { text-decoration: underline; }
+@media (max-width: 560px) { .share-pick label { grid-template-columns: 18px 1fr; } .share-pick-value { grid-column: 2; } }
+
+/* Shared link page: no bold boxes, same calm look as the document page (Helan, 2026-11-18). */
+.share-page .share-body > .box, .share-page .box.kd-all, .share-page .box.kd-glance { background: none; border: none; box-shadow: none; padding: 0; }
+.share-page .share-body > .box + .box { margin-top: 8px; padding-top: 18px; border-top: 1px solid rgba(11, 11, 11, 0.1); }
+.share-page .share-body { gap: 18px; }
+
+/* Document page: Share stands on its own under the summary, a clear button with a blue edge
+   (Helan, 2026-11-18). Its panel opens right there. */
+.doc-share { margin-top: 12px; }
+/* No box around it (Helan, 2026-11-18): blue text that stands out from the grey links. */
+.doc-share .share-open { padding: 0; border: none; background: none; box-shadow: none; color: var(--blue); font-weight: 600; }
+.doc-share .share-open:hover { background: none; box-shadow: none; text-decoration: underline; }
+.doc-share .share-open:active { transform: none; box-shadow: none; }
+/* The open panel: thin light line, no bold black box. */
+.doc-share .share-panel { margin-top: 0; border: 1px solid rgba(11, 11, 11, 0.15); box-shadow: none; background: transparent; }
+
+/* When the preview panel shows, "Original ↗" by the name is hidden; a small bar in the
+   preview's top corner has "Open ↗" (full size, new tab) and "Hide". Hidden, the details take
+   the full width and "Show preview" sits by the name (Helan, 2026-11-18). */
+.doc-title-links { display: inline-flex; align-items: baseline; gap: 14px; }
+.doc-side-bar, .doc-preview-show { display: none; }
+@media (min-width: 1180px) {
+  .doc-page:has(.doc-side) .doc-original { display: none; }
+  .doc-side-bar { display: flex; gap: 0; position: absolute; top: 12px; right: 16px; z-index: 1; font-family: var(--font-sans); font-size: 12px; background: rgba(250, 249, 244, 0.94); border: 1px solid rgba(11, 11, 11, 0.15); }
+  .doc-side-bar > a, .doc-side-hide { padding: 4px 10px; color: var(--ink); text-decoration: none; background: none; border: none; font: inherit; font-size: 12px; cursor: pointer; }
+  .doc-side-bar > a + .doc-side-hide { border-left: 1px solid rgba(11, 11, 11, 0.15); }
+  .doc-side-bar > a:hover, .doc-side-hide:hover { text-decoration: underline; }
+  /* Hidden: no panel, full-width details, "Original ↗" and "Show preview" back by the name. */
+  html[data-doc-preview="hidden"] .doc-side { display: none; }
+  html[data-doc-preview="hidden"] .doc-page.wrap:has(.doc-side) { padding-right: 48px; }
+  html[data-doc-preview="hidden"] .doc-page:has(.doc-side) .doc-original { display: inline; }
+  html[data-doc-preview="hidden"] .doc-preview-show { display: inline; font-size: 13px; font-family: var(--font-sans); }
+  html[data-doc-preview="hidden"] .doc-preview-inline { display: none; }
+}

@@ -6,6 +6,7 @@
 // "Source" hint appears on hover (Helan, 2026-11-17: no "Source" link under every row).
 import type { ReactNode } from "react";
 import type { DetailItem } from "./detail";
+import { TodoCheck, TodoSnooze } from "./todo-actions";
 
 // Details are grouped by topic, not by data type (Helan, 2026-11-18), with simple rules so old
 // documents need no new Claude call. First matching topic wins; anything left goes to "Details".
@@ -79,9 +80,10 @@ function whenLabel(days: number | null) {
 const ID_LABEL = /\b(id|ids|number|no\.?|#|receipt|case|account|a-number|alien|policy|dln|ssn|tin|fin|student id)\b/i;
 const NOT_KEY = /phone|tel\b|tdd|fax|address|zip|website|email|contact|signed|sender|name/i;
 const SHORT = 24;
-function pickKeyFacts(details: DetailItem[]) {
+function pickKeyFacts(details: DetailItem[], isDone: (d: DetailItem) => boolean = () => false) {
   const short = (d: DetailItem) => stripValue(d).length <= SHORT;
-  const deadlines = details.filter((d) => d.kind === "deadline" && short(d));
+  // A to-do already ticked off isn't worth a glance any more.
+  const deadlines = details.filter((d) => d.kind === "deadline" && short(d) && !isDone(d));
   const upcoming = deadlines
     .filter((d) => (daysUntil(d.date_iso) ?? -1) >= 0)
     .sort((a, b) => (daysUntil(a.date_iso) ?? 0) - (daysUntil(b.date_iso) ?? 0));
@@ -113,7 +115,11 @@ function stripValue(d: DetailItem) {
 }
 
 
-export function KeyDetails({ details }: { details: DetailItem[] }) {
+// Done / snoozed state per detail index, from deadline_status (shared with the Reminders tab).
+export type TodoState = Map<number, { status: "done" | "snoozed"; snoozedUntil: string | null }>;
+
+// `plain`: no key-facts strip, just the list (used for a share of a few picked details).
+export function KeyDetails({ details, docId, todo, plain }: { details: DetailItem[]; docId?: string; todo?: TodoState; plain?: boolean }) {
   if (details.length === 0) {
     return (
       <div className="box">
@@ -122,7 +128,7 @@ export function KeyDetails({ details }: { details: DetailItem[] }) {
       </div>
     );
   }
-  const key = pickKeyFacts(details);
+  const key = plain ? [] : pickKeyFacts(details, (d) => todo?.get(details.indexOf(d))?.status === "done");
 
   return (
     <div className="kd">
@@ -130,12 +136,24 @@ export function KeyDetails({ details }: { details: DetailItem[] }) {
         <div className="kd-strip" data-n={key.length}>
           {key.map((d, i) => {
             const when = d.kind === "deadline" ? whenLabel(daysUntil(d.date_iso)) : null;
-            return (
-              <div key={i} className="kd-fact">
+            const source = d.source_line?.replace(/\s+/g, " ").trim();
+            const full = tidy(d.value);
+            const body = (
+              <>
                 <span className="kd-fact-label">{d.label}</span>
                 <span className="kd-fact-value">{stripValue(d)}</span>
                 {when && <span className={`kd-when ${when.tone}`}>{when.text}</span>}
-              </div>
+              </>
+            );
+            if (!source) return <div key={i} className="kd-fact">{body}</div>;
+            // Click a fact to see the line it came from, like the rows below (Helan, 2026-11-18:
+            // strip facts aren't repeated in the list, so the source lives here).
+            return (
+              <details key={i} className="kd-fact kd-fact-item">
+                <summary>{body}</summary>
+                {full !== stripValue(d) && <span className="kd-fact-full">{full}</span>}
+                <q className="kd-quote kd-fact-quote">{source}</q>
+              </details>
             );
           })}
         </div>
@@ -144,7 +162,13 @@ export function KeyDetails({ details }: { details: DetailItem[] }) {
       <div className="box kd-all">
         {/* No "All details" heading: the topic headings label everything (Helan, 2026-11-18). */}
         {TOPICS.map(({ key: topic, title }) => {
-          const rows = details.filter((d) => topicOf(d) === topic);
+          // Facts already in the strip above aren't repeated here (Helan, 2026-11-18), except
+          // deadlines: every to-do stays in the To do checklist. Done ones sink to the bottom.
+          const stateOf = (d: DetailItem) => todo?.get(details.indexOf(d));
+          const isDone = (d: DetailItem) => stateOf(d)?.status === "done";
+          const rows = details
+            .filter((d) => topicOf(d) === topic && (topic === "todo" || !key.includes(d)))
+            .sort((a, b) => (topic === "todo" ? Number(isDone(a)) - Number(isDone(b)) : 0));
           if (rows.length === 0) return null;
           return (
             <section key={topic} className="kd-group">
@@ -152,23 +176,35 @@ export function KeyDetails({ details }: { details: DetailItem[] }) {
               {rows.map((d, i) => {
                 const when = d.kind === "deadline" ? whenLabel(daysUntil(d.date_iso)) : null;
                 const source = d.source_line?.replace(/\s+/g, " ").trim();
+                const index = details.indexOf(d);
+                const st = stateOf(d);
+                const done = st?.status === "done";
+                const snoozed = st?.status === "snoozed" && !!st.snoozedUntil && st.snoozedUntil >= new Date().toISOString().slice(0, 10);
+                const check = topic === "todo" && docId;
+                const dated = !!d.date_iso && (daysUntil(d.date_iso) ?? -1) >= 0;
                 const row = (
                   <>
-                    <span className="kd-label">{d.label}</span>
+                    <span className={`kd-label${check ? " kd-todo" : ""}`}>
+                      {check && <TodoCheck docId={docId} index={index} done={done} label={d.label} />}
+                      {d.label}
+                    </span>
                     <div className="kd-right">
                       <span className="kd-value">
                         {linkify(tidy(d.value))}
-                        {when && <span className={`kd-when ${when.tone}`}>{when.text}</span>}
+                        {when && !done && !snoozed && <span className={`kd-when ${when.tone}`}>{when.text}</span>}
+                        {snoozed && <span className="kd-when later">Snoozed to {st!.snoozedUntil}</span>}
                         {source && <span className="kd-hint">Source</span>}
                       </span>
                     </div>
                   </>
                 );
-                if (!source) return <div key={i} className="kd-row">{row}</div>;
+                const cls = done ? " is-done" : "";
+                if (!source) return <div key={i} className={`kd-row${cls}`}>{row}</div>;
                 return (
-                  <details key={i} className="kd-item">
+                  <details key={i} className={`kd-item${cls}`}>
                     <summary className="kd-row">{row}</summary>
                     <q className="kd-quote">{source}</q>
+                    {check && dated && !done && <TodoSnooze docId={docId} index={index} snoozed={snoozed} />}
                   </details>
                 );
               })}

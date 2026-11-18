@@ -7,7 +7,8 @@ import Link from "next/link";
 
 type Target =
   | { kind: "answer"; question: string; parts: unknown[] }
-  | { kind: "document"; documentId: string; name: string };
+  // `details`: the document's details in order, so you can pick a few to share (Helan, 2026-11-18).
+  | { kind: "document"; documentId: string; name: string; details?: { label: string; value: string }[] };
 
 const CHOICES = [
   { days: 1, label: "1 day" },
@@ -22,6 +23,17 @@ export function ShareButton({ target }: { target: Target }) {
   const [link, setLink] = useState<{ url: string; until: string } | null>(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  // "all" = the whole document; "pick" = only the ticked details (no summary, no original file).
+  const [mode, setMode] = useState<"all" | "pick">("all");
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const canPick = target.kind === "document" && (target.details?.length ?? 0) > 0;
+  const toggle = (i: number) =>
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(i)) next.delete(i);
+      else next.add(i);
+      return next;
+    });
 
   async function create() {
     setBusy(true);
@@ -30,7 +42,12 @@ export function ShareButton({ target }: { target: Target }) {
       const body =
         target.kind === "answer"
           ? { kind: "answer", question: target.question, parts: target.parts, days }
-          : { kind: "document", document_id: target.documentId, days };
+          : {
+              kind: "document",
+              document_id: target.documentId,
+              days,
+              ...(mode === "pick" ? { detail_indexes: [...picked] } : {}),
+            };
       const res = await fetch("/api/share", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Couldn't create the link.");
@@ -60,14 +77,43 @@ export function ShareButton({ target }: { target: Target }) {
     );
   }
 
-  const what = target.kind === "answer" ? "this answer, its sources and the original files they come from" : `“${target.name}”: its summary, key details and the original file`;
+  const what =
+    target.kind === "answer"
+      ? "this answer, its sources and the original files they come from"
+      : mode === "pick"
+        ? `only the ${picked.size === 1 ? "detail" : `${picked.size} details`} you tick below from “${target.name}”. Not the rest of the document or the original file`
+        : `“${target.name}”: its summary, key details and the original file`;
 
   return (
     <div className="share-panel">
       {!link ? (
         <>
           <span className="box-label">SHARE A PRIVATE LINK</span>
+          {canPick && (
+            <div className="share-days" role="radiogroup" aria-label="What to share">
+              <span className="muted">Share</span>
+              <button type="button" role="radio" aria-checked={mode === "all"} className={mode === "all" ? "on" : ""} onClick={() => setMode("all")}>
+                Whole document
+              </button>
+              <button type="button" role="radio" aria-checked={mode === "pick"} className={mode === "pick" ? "on" : ""} onClick={() => setMode("pick")}>
+                Pick details
+              </button>
+            </div>
+          )}
           <p className="share-what">The link shows {what}. Nothing else in your account.</p>
+          {canPick && mode === "pick" && target.kind === "document" && (
+            <ul className="share-pick">
+              {target.details!.map((d, i) => (
+                <li key={i}>
+                  <label>
+                    <input type="checkbox" checked={picked.has(i)} onChange={() => toggle(i)} />
+                    <span className="share-pick-label">{d.label}</span>
+                    <span className="share-pick-value">{d.value}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
           <div className="share-days" role="radiogroup" aria-label="Link lasts">
             <span className="muted">Link lasts</span>
             {CHOICES.map((c) => (
@@ -84,7 +130,7 @@ export function ShareButton({ target }: { target: Target }) {
             ))}
           </div>
           <div className="share-actions">
-            <button type="button" className="btn" onClick={create} disabled={busy}>
+            <button type="button" className="btn" onClick={create} disabled={busy || (mode === "pick" && picked.size === 0)}>
               {busy ? "Creating…" : "Create link"}
             </button>
             <button type="button" className="link" onClick={() => setOpen(false)}>

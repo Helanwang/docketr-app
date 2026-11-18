@@ -18,6 +18,11 @@ export const DocumentDetailsSchema = z.object({
     .string()
     .describe("e.g. lease, receipt, bill, warranty, medical, insurance, letter, other"),
   summary: z.string().describe("One or two plain sentences on what this document is"),
+  about: z
+    .string()
+    .describe(
+      "One full sentence, at most 22 words, for the top of the document's page: what kind of document this is, who issued it, and what it is for. Plain words, no owner's name, ends with a period. e.g. 'A June 2026 offer letter from Morgan Stanley for a part-time wealth management internship in Menlo Park.'",
+    ),
   one_liner: z
     .string()
     .describe(
