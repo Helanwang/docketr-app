@@ -5,8 +5,7 @@ import { redirect } from "next/navigation";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
 import { Header } from "../detail";
 import { AskWithHistory } from "../ask-history";
-import { CREDITS_PER_QUESTION, getPlan } from "@/lib/plan";
-import { getUsage } from "@/lib/usage";
+import { getPlan } from "@/lib/plan";
 import type { Part } from "../answer-view";
 
 export const dynamic = "force-dynamic";
@@ -108,15 +107,10 @@ export default async function AskPage() {
     .order("created_at", { ascending: false })
     .limit(200);
 
-  // A line about the plan and the monthly question limit, shown above the conversation.
+  // Only people without a plan see a note here. Credits left are in Settings (Helan, 2026-11-17);
+  // running out still shows a clear message when a question is asked.
   const plan = await getPlan(auth.user);
-  const usage = plan.kind === "plus" ? await getUsage(supabase) : null;
-  const note =
-    plan.kind === "none"
-      ? "You need an active plan to ask questions. Start one in Settings (Plan)."
-      : usage
-        ? `${usage.left} of ${usage.total} credits left this month (a question uses ${CREDITS_PER_QUESTION}). They reset ${usage.resets}.`
-        : "";
+  const note = plan.kind === "none" ? "You need an active plan to ask questions. Start one in Settings (Plan)." : "";
 
   return (
     <main className="wrap wide ask-page">

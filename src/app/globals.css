@@ -287,17 +287,11 @@ a.row:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--ink)
 .wrap:has(> .sidebar) > *:not(.sidebar) { max-width: 780px; }
 .wrap.wide:has(> .sidebar) > *:not(.sidebar) { max-width: 1120px; }
 
-/* phones and narrow windows: the sidebar becomes a top bar */
+/* Narrow windows: the menu stays on the left (Helan, 2026-11-17), just slimmer. */
 @media (max-width: 899px) {
-  .sidebar { position: static; width: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 14px 16px 0; border-right: none; border-bottom: 1.5px solid var(--line); background: transparent; }
-  .sidenav { order: 3; flex-direction: row; width: 100%; overflow-x: auto; gap: 2px; margin: 0 -4px; }
-  .sidenav a { padding: 9px 12px; font-size: 14px; white-space: nowrap; }
-  
-  .side-foot { order: 2; margin: 0 0 0 auto; padding: 0; border: none; flex-direction: row; align-items: center; gap: 12px; }
-  .side-email { display: none; }
-  .wrap:has(> .sidebar) { padding: 0 16px 48px; }
-  .wrap:has(> .sidebar) > *:not(.sidebar):not(:first-child) { }
-  .wrap:has(> .sidebar) > h1 { margin-top: 28px; }
+  .sidebar { width: 196px; padding: 20px 10px 16px; }
+  .sidenav a { padding: 10px 12px; font-size: 14px; }
+  .wrap:has(> .sidebar) { padding: 28px 20px 48px 220px; }
 }
 
 /* --- typography: Figtree for all UI text, serif for headlines, mono only for the logo and quoted document text --- */
@@ -315,11 +309,16 @@ footer { font-size: 12px; font-weight: 500; }
 .drop-main { font-size: 20px; }
 .drop-hint { font-size: 13px; }
 
-/* very narrow screens: only the open page shows its name, so all five icons fit */
+/* Phones: the left menu shrinks to icons only (the logo shows just the pixel D). */
 @media (max-width: 599px) {
-  .sidenav { overflow-x: visible; justify-content: space-between; }
-  .sidenav a:not(.on) span { display: none; }
-  .sidenav a { padding: 10px 14px; }
+  .sidebar { width: 58px; padding: 16px 6px; align-items: center; gap: 18px; }
+  .side-brand { padding: 0; }
+  .side-brand .wordmark { display: none; }
+  .sidenav { align-items: center; }
+  .sidenav a { padding: 11px; border-radius: 10px; }
+  .sidenav a span { display: none; }
+  .side-upload { display: none; }
+  .wrap:has(> .sidebar) { padding: 20px 14px 48px 72px; }
 }
 
 /* --- source preview: hover a source or a blue number --- */
@@ -458,7 +457,6 @@ button.sources-num { border: none; cursor: pointer; padding: 0; }
 .side-upload-files li.more { padding-left: 13px; }
 .side-upload-error { color: #b3261e; font-size: 12px; }
 .side-upload-clear { align-self: flex-start; font-size: 12px; color: var(--muted); }
-@media (max-width: 899px) { .side-upload { order: 4; width: 100%; margin: 0 0 8px; padding: 0 4px; } .side-upload + .side-foot { margin-top: 0; } }
 
 /* --- Documents page: one clean list, area chips, date sections --- */
 .doclist { gap: 14px; }
@@ -855,3 +853,21 @@ a.row:active { transform: translate(1px, 1px); box-shadow: 2px 2px 0 var(--ink);
 
 /* Folders: a date, when one is needed, follows the name in grey (Helan, 2026-11-17). */
 .tree-docdate { color: var(--muted); white-space: nowrap; }
+
+/* Slim full-width upload bar for accounts that already have documents (Helan, 2026-11-17). */
+.upload-bar { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 11px 16px; border: 1.5px dashed var(--line); background: var(--card); cursor: pointer; font-size: 14px; }
+.upload-bar input { display: none; }
+.upload-bar-hint { font-size: 12px; color: var(--muted); }
+.upload-bar:hover { border-style: solid; }
+.upload-bar.busy { cursor: progress; opacity: 0.7; }
+.upload-bar.dragging { border-style: solid; border-color: var(--blue); box-shadow: 3px 3px 0 var(--blue); }
+.drop-veil { position: fixed; inset: 12px; z-index: 50; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--blue); background: rgba(251, 250, 240, 0.85); font-size: 18px; font-weight: 600; pointer-events: none; }
+
+/* Document page: a detail row opens to show its source line; "Source" only appears on hover (Helan, 2026-11-17). */
+.kd-item { border-top: 1px solid rgba(11, 11, 11, 0.1); }
+.kd-item > summary.kd-row { border-top: none; cursor: pointer; list-style: none; }
+.kd-item > summary::-webkit-details-marker { display: none; }
+.kd-hint { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--muted); text-decoration: underline; opacity: 0; transition: opacity 120ms ease; }
+.kd-item > summary:hover .kd-hint, .kd-item > summary:focus-visible .kd-hint, .kd-item[open] .kd-hint { opacity: 1; }
+.kd-quote { display: block; margin: 0 0 10px; padding-left: 10px; border-left: 2px solid var(--blue); font-family: var(--font-mono); font-size: 12px; color: var(--muted); quotes: "“" "”"; overflow-wrap: anywhere; }
+@media (min-width: 561px) { .kd-quote { margin-left: calc(40% + 7px); } }

@@ -7,6 +7,7 @@ import { KeyDetails } from "../../key-details";
 import { ShareButton } from "../../share-button";
 import { DeleteButton } from "./delete-button";
 import { downloadName, splitArea } from "@/lib/organize";
+import { alwaysDated, splitName } from "@/lib/doc-name";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,9 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
   const folder = splitArea(doc.folder_path as string[] | null);
   const details = doc.details as DetailItem[];
   const isImage = doc.mime_type.startsWith("image/");
+  // Name first; the date in brackets only for school and tax papers, like Folders (Helan, 2026-11-17).
+  const name = splitName(doc.display_name || doc.title, details as { label?: string; value?: string }[]);
+  const shownName = name.date && alwaysDated(folder) ? `${name.name} (${name.date})` : name.name;
 
   return (
     <main className="wrap doc-page">
@@ -38,9 +42,8 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
 
       <section className="results">
         <div className="box">
-          <span className="box-label">{doc.document_type.toUpperCase()}</span>
-          {folder && <span className="crumbs">{folder.join(" › ")}</span>}
-          <h2>{doc.display_name || doc.title}</h2>
+          {/* The type label and folder path were removed to keep the top clean (Helan, 2026-11-17). */}
+          <h2>{shownName}</h2>
           <p>{doc.summary}</p>
           {signed?.signedUrl && isImage && (
             // eslint-disable-next-line @next/next/no-img-element -- the user's own private file

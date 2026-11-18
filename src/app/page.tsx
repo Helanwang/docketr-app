@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
 import { Header } from "./detail";
-import { Uploader } from "./uploader";
+import { Uploader, UploadBar, UploadProgress } from "./uploader";
 import { PendingUploads } from "./pending-uploads";
 import { DocumentList, type ListDoc } from "./document-list";
 import { FirstRun } from "./first-run";
@@ -111,7 +111,16 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ v
         <>
           {listDocs.length === 0 && pending.length === 0 && <FirstRun />}
 
-          <Uploader />
+          {/* New accounts get the big upload box; once there are documents, a slim full-width
+              upload bar (Helan, 2026-11-17). */}
+          {listDocs.length === 0 ? (
+            <Uploader />
+          ) : (
+            <>
+              <UploadBar />
+              <UploadProgress />
+            </>
+          )}
           <PendingUploads items={pending} />
         </>
       )}

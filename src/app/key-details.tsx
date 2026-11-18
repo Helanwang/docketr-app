@@ -2,7 +2,8 @@
 //  1. "At a glance": the 3–4 facts that matter most (deadlines first, then amounts and ID
 //     numbers), big and clear. Deadlines say how far away they are.
 //  2. Everything else, grouped under plain headings as label → value rows.
-// One font throughout; each row's exact source line is tucked behind a small "Source" toggle.
+// One font throughout. Click or tap a row to see the exact line it came from; on a computer a small
+// "Source" hint appears on hover (Helan, 2026-11-17: no "Source" link under every row).
 import type { DetailItem } from "./detail";
 
 const GROUPS: { kind: DetailItem["kind"]; title: string }[] = [
@@ -73,15 +74,6 @@ function tileValue(d: DetailItem) {
   return Number.isNaN(date.getTime()) ? v : date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
-function SourceToggle({ line }: { line: string }) {
-  if (!line?.trim()) return null;
-  return (
-    <details className="kd-source">
-      <summary>Source</summary>
-      <q>{line.replace(/\s+/g, " ").trim()}</q>
-    </details>
-  );
-}
 
 export function KeyDetails({ details }: { details: DetailItem[] }) {
   if (details.length === 0) {
@@ -124,17 +116,25 @@ export function KeyDetails({ details }: { details: DetailItem[] }) {
               <h3>{title}</h3>
               {rows.map((d, i) => {
                 const when = kind === "deadline" ? whenLabel(daysUntil(d.date_iso)) : null;
-                return (
-                  <div key={i} className="kd-row">
+                const source = d.source_line?.replace(/\s+/g, " ").trim();
+                const row = (
+                  <>
                     <span className="kd-label">{d.label}</span>
                     <div className="kd-right">
                       <span className="kd-value">
                         {tidy(d.value)}
                         {when && <span className={`kd-when ${when.tone}`}>{when.text}</span>}
+                        {source && <span className="kd-hint">Source</span>}
                       </span>
-                      <SourceToggle line={d.source_line} />
                     </div>
-                  </div>
+                  </>
+                );
+                if (!source) return <div key={i} className="kd-row">{row}</div>;
+                return (
+                  <details key={i} className="kd-item">
+                    <summary className="kd-row">{row}</summary>
+                    <q className="kd-quote">{source}</q>
+                  </details>
                 );
               })}
             </section>

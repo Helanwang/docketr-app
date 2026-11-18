@@ -63,10 +63,6 @@ export default async function RemindersPage() {
         </div>
       )}
 
-      {all.length === 0 && (
-        <p className="muted">No deadlines yet. Upload a document with a dated deadline and it shows up here.</p>
-      )}
-
       {[
         ["DUE SOON", needsAction, null], // hidden when empty (Helan, 2026-11-17)
         ["LATER", later, null],

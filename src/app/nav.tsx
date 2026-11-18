@@ -23,7 +23,7 @@ export function Nav() {
   return (
     <nav className="sidenav" aria-label="Main">
       {TABS.map((t) => (
-        <Link key={t.href} href={t.href} className={t.match(pathname) ? "on" : ""}>
+        <Link key={t.href} href={t.href} className={t.match(pathname) ? "on" : ""} title={t.label} aria-label={t.label}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" aria-hidden>
             {t.icon}
           </svg>
