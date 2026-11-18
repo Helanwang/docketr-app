@@ -19,7 +19,6 @@ type Turn = {
 
 const STORE = "docketr-ask-conversation";
 const SHOWN = 4; // suggestions visible at once
-const ROTATE_MS = 7000; // a new set every 7 seconds
 // Real progress from the server: 0 finding documents, 1 reading them, 2 writing, 3 double-checking.
 const stepText = (step: number, docs: number) =>
   [
@@ -45,10 +44,6 @@ export function Ask({ hasDocs, suggestions, onAnswered }: { hasDocs: boolean; su
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState(0);
   const [docCount, setDocCount] = useState(0);
-  // Suggestions rotate: SHOWN at a time, a new set every ROTATE_MS, paused while hovered.
-  const [offset, setOffset] = useState(0);
-  const [hovering, setHovering] = useState(false);
-  const [fading, setFading] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -147,22 +142,11 @@ export function Ask({ hasDocs, suggestions, onAnswered }: { hasDocs: boolean; su
   // The pool minus anything already asked in this conversation.
   const asked = new Set(turns.map((t) => t.question.toLowerCase()));
   const pool = suggestions.filter((q) => !asked.has(q.toLowerCase()));
-  const shownSuggestions = pool.length <= SHOWN ? pool : Array.from({ length: SHOWN }, (_, i) => pool[(offset + i) % pool.length]);
+  // The first SHOWN suggestions, standing still (Helan, 2026-11-18: no rotating).
+  const shownSuggestions = pool.slice(0, SHOWN);
 
-  useEffect(() => {
-    if (pool.length <= SHOWN || hovering || busy) return;
-    const t = setInterval(() => {
-      setFading(true);
-      setTimeout(() => {
-        setOffset((o) => (o + SHOWN) % pool.length);
-        setFading(false);
-      }, 250);
-    }, ROTATE_MS);
-    return () => clearInterval(t);
-  }, [pool.length, hovering, busy]);
-
-  // The grey hint in the input cycles through the pool too.
-  const hint = pool.length ? `e.g. ${pool[(offset + SHOWN) % pool.length]}` : "Ask about your documents…";
+  // The grey hint in the input: one more example that isn't already listed.
+  const hint = pool.length ? `e.g. ${pool[SHOWN % pool.length]}` : "Ask about your documents…";
 
   return (
     <section className={`chat ${empty ? "is-empty" : ""}`}>
@@ -201,11 +185,7 @@ export function Ask({ hasDocs, suggestions, onAnswered }: { hasDocs: boolean; su
 
       <div className="chat-dock">
         {hasDocs && !busy && shownSuggestions.length > 0 && (
-          <div
-            className={`chat-suggestions ${fading ? "fading" : ""}`}
-            onMouseEnter={() => setHovering(true)}
-            onMouseLeave={() => setHovering(false)}
-          >
+          <div className="chat-suggestions">
             {shownSuggestions.map((s) => (
               <button key={s} type="button" className="chip" onClick={() => ask(s)}>
                 {s}

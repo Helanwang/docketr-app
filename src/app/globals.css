@@ -875,7 +875,8 @@ a.row:active { transform: translate(1px, 1px); box-shadow: 2px 2px 0 var(--ink);
 /* Reminders: shorter rows (Helan, 2026-11-18). Timing and date sit on one line, no ▾ arrow
    (the row still opens on click, "Close ▴" shows while open), less padding. */
 .rem-item .histlist-row { padding-top: 7px; padding-bottom: 7px; align-items: center; }
-.rem-item .histlist-row::before { top: 50%; transform: translateY(-50%); }
+/* The square lines up with the title (first line), not the middle of both lines (Helan, 2026-11-18). */
+.rem-item .histlist-row::before { top: 14px; transform: none; }
 .rem-item .histlist-main { gap: 0; }
 .rem-item .histlist-preview { white-space: nowrap; font-size: 12px; }
 .rem-item .histlist-meta { flex-direction: row; align-items: center; gap: 10px; }
@@ -1038,3 +1039,89 @@ a.row:active { transform: translate(1px, 1px); box-shadow: 2px 2px 0 var(--ink);
   html[data-doc-preview="hidden"] .doc-preview-show { display: inline; font-size: 13px; font-family: var(--font-sans); }
   html[data-doc-preview="hidden"] .doc-preview-inline { display: none; }
 }
+
+/* Details: hovering a row no longer shows "Source". Cleanest look (Helan, 2026-11-18): no shading,
+   the row's text just turns blue on hover, and a click opens the source line. Same for the strip. */
+.kd-hint { display: none; }
+.kd-item > summary.kd-row .kd-label, .kd-item > summary.kd-row .kd-value, .kd-fact-item > summary .kd-fact-value { transition: color 120ms ease; }
+.kd-item > summary.kd-row:hover .kd-label, .kd-item > summary.kd-row:hover .kd-value { color: var(--blue); text-decoration: none; }
+.kd-fact-item > summary:hover .kd-fact-value { color: var(--blue); text-decoration: none; }
+
+/* Ask: suggested questions stand still, no boxes; plain text that turns blue on hover
+   (Helan, 2026-11-18). */
+.chat-suggestions { flex-direction: column; align-items: flex-start; gap: 6px; }
+.chat-suggestions .chip { padding: 0; border: none; background: none; box-shadow: none; font-size: 13px; letter-spacing: 0; color: var(--muted); text-align: left; transition: color 120ms ease; }
+.chat-suggestions .chip:hover { background: none; box-shadow: none; color: var(--blue); }
+.chat-suggestions .chip:active { transform: none; box-shadow: none; }
+
+/* Anything you click to open turns blue on hover instead of underlining (Helan, 2026-11-18):
+   Documents list, Folders view, Reminders, Ask › History. */
+.doclist-row strong, .histlist-row strong, .tree-name, .tree-docname, .askh-q { transition: color 120ms ease; }
+.doclist-row:hover strong, .histlist-row:hover strong,
+.tree-folder > summary:hover .tree-name,
+.explorer .tree-doc:hover .tree-docname, .explorer .tree-doc.active .tree-docname,
+.askh-item:hover .askh-q { text-decoration: none; color: var(--blue); }
+
+/* ===== One hover rule for the whole app (Helan, 2026-11-18) =====
+   Hovering anything clickable turns its text blue: no lifting, no shadows, no shading,
+   no underline. Exceptions: the left menu tabs keep their light grey (Helan: "not the tab"),
+   Delete stays red, and dark filled buttons turn their text light blue so it stays readable. */
+.drop:hover, a.row:hover, .auth-social:hover, .chip:hover, .share-open:hover, .auto-org-btn:hover,
+.askh-new:not(.on):hover, .upload-bar:hover, .tree-doc:hover, .tree-folder > summary:hover {
+  transform: none; box-shadow: none; background: inherit; border-style: inherit; color: var(--blue);
+}
+.drop:hover { border-style: dashed; background: var(--card); }
+.upload-bar:hover { border-style: dashed; }
+.tree-doc:hover, .tree-folder > summary:hover { background: none; }
+.chip:hover, .auth-social:hover, .share-open:hover, .auto-org-btn:hover, .askh-new:not(.on):hover { background: var(--card); }
+.doc-share .share-open:hover, .chat-suggestions .chip:hover { background: none; }
+a.row:hover strong, a.row:hover .one-line { color: var(--blue); }
+
+/* Links and text buttons */
+.link:hover, a.link:hover, button.link:hover, .check-link:hover, .side-upload-files li > a:hover, a.side-email:hover,
+.doc-actions > a:hover, .doc-share .share-open:hover, .doc-side-bar > a:hover, .doc-side-hide:hover,
+.set-fold > summary:hover .set-fold-hint, .share-pick label:hover .share-pick-value, .doc-preview-show:hover {
+  color: var(--blue); text-decoration: none;
+}
+.doc-actions > .danger:hover { color: #b3261e; }
+
+/* Outlined buttons and filters without their own hover: text turns blue */
+.doclist-chips button:not(.on):hover, .share-days button:not(.on):hover, .rem-actions button:not(.primary):hover,
+.rem-row button:hover { color: var(--blue); }
+.doclist-chips button:not(.on):hover span { color: var(--blue); }
+
+/* Dark filled buttons: light blue text, still readable on black */
+.btn:hover:not(:disabled), a.btn:hover, .chat-input button:hover:not(:disabled), .auth-submit:hover:not(:disabled),
+.rem-actions button.primary:hover:not(:disabled), .doclist-chips button.on:hover, .share-days button.on:hover,
+.form button[type=submit]:hover:not(:disabled) {
+  transform: none; box-shadow: none; color: #a9bcff;
+}
+
+/* Small pieces */
+.todo-check:hover { background: transparent; }
+.cite:hover { background: var(--blue); }
+/* Fold-out headers you click (Ask › History, Reminders › Past due, Settings › Old links). */
+.askh-side > summary:hover, .rem-fold > summary:hover, details > summary.box-label:hover { color: var(--blue); cursor: pointer; }
+/* Folders: hovering a document (which also marks it active for its preview) keeps the small
+   square; no full-height blue stripe. Only the name turns blue (Helan, 2026-11-18). */
+.explorer .tree-doc.active { box-shadow: none; background: none; }
+.explorer .tree-doc.active::before { display: block; }
+.explorer .tree-doc.active .tree-docname { text-decoration: none; color: var(--blue); }
+/* Squares line up with the first line of the name (Helan, 2026-11-18, measured). */
+.explorer .tree-doc::before { top: 15.5px; }
+.doclist-row::before { top: 19px; }
+
+/* Ask box: same original style, a bit smaller (Helan, 2026-11-18). */
+.chat-input { padding: 5px 5px 5px 8px; gap: 8px; }
+.chat-input textarea { font-size: 14px; padding: 5px 4px; }
+.chat-input button { font-size: 13px; padding: 6px 14px; font-weight: 400; } /* not bold (Helan, 2026-11-18) */
+/* Ask box: no shadow, also while typing (Helan, 2026-11-18). */
+.chat-input, .chat-input:focus-within { box-shadow: none; }
+/* Ask › "+ New question": never black; a white outlined button, text blue on hover
+   (Helan, 2026-11-18: liked the white one best). */
+.askh-new.on { background: var(--card); color: var(--ink); }
+.askh-new:hover, .askh-new.on:hover { color: var(--blue); box-shadow: none; background: var(--card); }
+.askh-new:active { box-shadow: none; transform: none; }
+/* Folders: a clicked (pinned) document has no underline; its name stays blue so you can see
+   which one is open (Helan, 2026-11-18). */
+.explorer .tree-doc.pinned .tree-docname { text-decoration: none; color: var(--blue); }
