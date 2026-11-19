@@ -38,10 +38,21 @@ function Confirm() {
 
     (async () => {
       const supabase = createClient();
-      const { error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash });
+      const { data, error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash });
       if (error) { setState(type === "recovery" ? "bad" : "used"); return; }
       if (type === "recovery" || type === "magiclink" || type === "invite") { router.replace(next); return; }
-      // Email confirmed. Don't stay signed in on this device; tell any waiting tab in this browser.
+      // Email confirmed. Tell the waiting sign-up page (usually on the computer) right away, using the
+      // code saved at sign-up (see login/page.tsx), then don't stay signed in on this device.
+      const pair = data.user?.user_metadata?.pair;
+      if (typeof pair === "string" && pair) {
+        const live = supabase.channel(`confirm-${pair}`);
+        await new Promise<void>((resolve) => {
+          const give = setTimeout(resolve, 4000);
+          live.subscribe((status) => { if (status === "SUBSCRIBED") { clearTimeout(give); resolve(); } });
+        });
+        await live.send({ type: "broadcast", event: "confirmed", payload: {} }).catch(() => {});
+        await supabase.removeChannel(live);
+      }
       await supabase.auth.signOut({ scope: "local" });
       try { new BroadcastChannel("docketr-auth").postMessage("confirmed"); } catch {}
       setState("confirmed");

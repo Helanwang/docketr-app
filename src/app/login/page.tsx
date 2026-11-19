@@ -47,6 +47,11 @@ export default function Login() {
   // her phone), so it also tries the moment the window is clicked or shown again, and the
   // "I've confirmed" button tries on demand. Opens the app with a full page load, because a soft
   // router jump could reuse the old "signed out, go to /login" answer and look like nothing happened.
+  // Instant signal (Helan, 2026-11-19: "a couple seconds"): sign-up saves a random code on the account;
+  // the confirm page (usually on the phone) reads it and sends "confirmed" on a Supabase Realtime channel
+  // named after it; this page listens on that channel and signs in right away. Messages still arrive while
+  // the window isn't in front. The code only tells this page to try its own email and password.
+  const pairRef = useRef("");
   const tryInRef = useRef<() => Promise<boolean>>(async () => false);
   const [checking, setChecking] = useState(false);
   useEffect(() => {
@@ -75,6 +80,9 @@ export default function Login() {
     window.addEventListener("pageshow", onFocus);
     let channel: BroadcastChannel | null = null;
     try { channel = new BroadcastChannel("docketr-auth"); channel.onmessage = () => tryIn(); } catch {}
+    const live = pairRef.current
+      ? supabase.channel(`confirm-${pairRef.current}`).on("broadcast", { event: "confirmed" }, () => { tryIn(); }).subscribe()
+      : null;
     return () => {
       done = true;
       clearInterval(timer);
@@ -83,6 +91,7 @@ export default function Login() {
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("pageshow", onFocus);
       channel?.close();
+      if (live) supabase.removeChannel(live);
     };
   }, [sent, email, password]);
 
@@ -121,10 +130,11 @@ export default function Login() {
       if (error) setError(error.message);
       else setNote("If that email has an account, we've sent a link to reset your password. Check your inbox.");
     } else if (mode === "up") {
+      pairRef.current = crypto.randomUUID();
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
-        options: { emailRedirectTo: `${location.origin}/auth/callback` },
+        options: { emailRedirectTo: `${location.origin}/auth/callback`, data: { pair: pairRef.current } },
       });
       if (error) setError(error.message);
       // Email already has a confirmed account: Supabase sends no email and returns a user with no
