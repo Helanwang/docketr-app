@@ -39,6 +39,37 @@ export default function Login() {
     }
   }, []);
 
+  // Waiting for the email to be confirmed (often on a phone): try signing in with the email and password
+  // just typed, every 12 seconds, when this tab comes back into view, and right away when the confirm
+  // page in this browser says so. Once confirmed, sign-in works and the app opens (Helan, 2026-11-19).
+  // 12 seconds keeps under Supabase's limit of 30 sign-ins per 5 minutes. Stops after 30 minutes.
+  useEffect(() => {
+    if (!sent || !password) return;
+    const supabase = createClient();
+    let done = false;
+    let busyTry = false;
+    const tryIn = async () => {
+      if (done || busyTry) return;
+      busyTry = true;
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      busyTry = false;
+      if (!error && !done) { done = true; router.replace("/"); }
+    };
+    const timer = setInterval(tryIn, 12000);
+    const stop = setTimeout(() => clearInterval(timer), 30 * 60 * 1000);
+    const onVisible = () => { if (document.visibilityState === "visible") tryIn(); };
+    document.addEventListener("visibilitychange", onVisible);
+    let channel: BroadcastChannel | null = null;
+    try { channel = new BroadcastChannel("docketr-auth"); channel.onmessage = () => tryIn(); } catch {}
+    return () => {
+      done = true;
+      clearInterval(timer);
+      clearTimeout(stop);
+      document.removeEventListener("visibilitychange", onVisible);
+      channel?.close();
+    };
+  }, [sent, email, password, router]);
+
   async function google() {
     const supabase = createClient();
     const { error } = await supabase.auth.signInWithOAuth({
@@ -72,6 +103,14 @@ export default function Login() {
         options: { emailRedirectTo: `${location.origin}/auth/callback` },
       });
       if (error) setError(error.message);
+      // Email already has a confirmed account: Supabase sends no email and returns a user with no
+      // identities. Say so and switch to Sign in with the email filled in (Helan, 2026-11-19).
+      else if (data.user && data.user.identities?.length === 0) {
+        setMode("in");
+        setStep("email");
+        setPassword("");
+        setNote("You already have an account with this email. Sign in below, or use \"Forgot password?\" if you don't remember your password.");
+      }
       else if (!data.session) setSent(true);
       else router.replace("/");
     } else {
@@ -93,8 +132,9 @@ export default function Login() {
         <div className="auth-card">
           <h1>Check your email</h1>
           <p className="auth-msg">
-            We sent a confirmation link to <b>{email}</b>. Open it in this browser and you&apos;ll be signed in. It can take a few minutes, so look in spam too.
+            We sent a confirmation link to <b>{email}</b>. You can open it on your phone. Once you confirm, this page signs you in by itself. The email can take a few minutes, so look in spam too.
           </p>
+          <p className="auth-hint" style={{ textAlign: "center" }}>Waiting for you to confirm…</p>
           <button type="button" className="auth-switch" onClick={() => { setSent(false); setStep("email"); setPassword(""); }}>
             Use a different email
           </button>
