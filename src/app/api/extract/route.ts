@@ -10,6 +10,7 @@ import { toFolderPath, topicsHint } from "@/lib/organize";
 import { getPlan } from "@/lib/plan";
 import { takeQuota } from "@/lib/usage";
 import { CostTally, recordCost } from "@/lib/claude";
+import { logError } from "@/lib/errors";
 
 export const runtime = "nodejs";
 export const maxDuration = 120; // reading a long PDF can take a minute
@@ -29,19 +30,21 @@ export async function POST(request: Request) {
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return fail("Please sign in first.", 401);
+  // Failures after sign-in go into the error log for the daily summary (lib/errors.ts).
+  const failLog = async (message: string, status: number) => { await logError(supabase, "upload", message, status, (form.get("file") as File | null)?.type); return fail(message, status); };
 
   const form = await request.formData();
   const file = form.get("file");
-  if (!(file instanceof File)) return fail("No file received.", 400);
+  if (!(file instanceof File)) return failLog("No file received.", 400);
   if (!SUPPORTED_TYPES.includes(file.type as SupportedType)) {
-    return fail("Docketr reads photos (JPG, PNG, WebP) and PDFs. iPhone HEIC photos: export as JPG first.", 400);
+    return failLog("Docketr reads photos (JPG, PNG, WebP) and PDFs. iPhone HEIC photos: export as JPG first.", 400);
   }
-  if (file.size > MAX_BYTES) return fail("That file is over 20 MB. Try a smaller photo or PDF.", 400);
+  if (file.size > MAX_BYTES) return failLog("That file is over 20 MB. Try a smaller photo or PDF.", 400);
 
   // A plan is needed, and the upload limit applies. Checked before Claude reads anything,
   // so a blocked upload costs nothing.
   const quota = await takeQuota(supabase, await getPlan(auth.user), "upload");
-  if (!quota.ok) return fail(quota.message, quota.status);
+  if (!quota.ok) return failLog(quota.message, quota.status);
 
   const bytes = Buffer.from(await file.arrayBuffer());
 
@@ -68,7 +71,7 @@ export async function POST(request: Request) {
       .upload(filePath, bytes, { contentType: file.type });
     if (uploadError) {
       console.error("Storage upload failed:", uploadError.message);
-      return fail("Claude read it, but saving the file failed. Check the Supabase setup in README.md.", 500);
+      return failLog("Claude read it, but saving the file failed. Check the Supabase setup in README.md.", 500);
     }
 
     const fields = {
@@ -100,23 +103,23 @@ export async function POST(request: Request) {
       console.error("Save failed:", insertError?.message);
       await supabase.storage.from("documents").remove([filePath]);
       const detail = process.env.NODE_ENV !== "production" ? ` (${insertError?.message})` : "";
-      return fail(`Claude read it, but saving the details failed. Check the Supabase setup in README.md.${detail}`, 500);
+      return failLog(`Claude read it, but saving the details failed. Check the Supabase setup in README.md.${detail}`, 500);
     }
     return NextResponse.json({ id: row.id });
   } catch (error) {
     // Log only the error type, never the document's contents.
     if (error instanceof Anthropic.AuthenticationError) {
-      return fail("The Claude API key was rejected. Check it in .env.local.", 500);
+      return failLog("The Claude API key was rejected. Check it in .env.local.", 500);
     } else if (error instanceof Anthropic.RateLimitError) {
-      return fail("Too many requests right now. Wait a minute and try again.", 429);
+      return failLog("Too many requests right now. Wait a minute and try again.", 429);
     } else if (error instanceof Anthropic.BadRequestError) {
       console.error("Claude bad request:", error.message);
-      return fail("Claude couldn't open this file. Is it a readable photo or PDF? (If your credit balance is empty, that shows up here too.)", 400);
+      return failLog("Claude couldn't open this file. Is it a readable photo or PDF? (If your credit balance is empty, that shows up here too.)", 400);
     } else if (error instanceof Anthropic.APIError) {
       console.error(`Claude API error ${error.status}`);
-      return fail("Claude had a problem. Try again in a moment.", 502);
+      return failLog("Claude had a problem. Try again in a moment.", 502);
     }
     const message = error instanceof Error ? error.message : "Something went wrong.";
-    return fail(message, 500);
+    return failLog(message, 500);
   }
 }

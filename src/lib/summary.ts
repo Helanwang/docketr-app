@@ -14,6 +14,7 @@ type Usage = { user_id: string; kind: "upload" | "question"; created_at: string 
 type Cost = { user_id: string; cost_usd: number | string; created_at: string };
 type Doc = { user_id: string; folder_path: string[] | null; created_at: string };
 type Feedback = { user_id: string; message: string; created_at: string };
+type Problem = { user_id: string; kind: string; message: string; created_at: string };
 
 export type Row = {
   email: string;
@@ -22,6 +23,7 @@ export type Row = {
   lastSignIn: string;
   lastActive: string;
   docsTotal: number;
+  problemsDay: number;
   uploadsDay: number;
   questionsDay: number;
   uploadsMonth: number;
@@ -70,13 +72,18 @@ export async function buildSummary(admin: SupabaseClient, now = new Date()) {
   const dayAgo = new Date(now.getTime() - DAY).toISOString();
   const month = monthStart(now).toISOString();
 
-  const [users, usageEver, costs, docsEver, feedback] = await Promise.all([
+  const [users, usageEver, costs, docsEver, feedback, problems] = await Promise.all([
     allUsers(admin),
     all<Usage>(admin, "usage_events", "user_id, kind, created_at"),
     all<Cost>(admin, "ai_costs", "user_id, cost_usd, created_at", month).catch(() => [] as Cost[]),
     all<Doc>(admin, "documents", "user_id, folder_path, created_at").catch(() => [] as Doc[]),
     all<Feedback>(admin, "feedback", "user_id, message, created_at", dayAgo).catch(() => [] as Feedback[]),
-  ]);
+    // Failed uploads and questions (update-20), plus batch uploads that failed to be read.
+    all<Problem>(admin, "app_errors", "user_id, kind, message, created_at", dayAgo).catch(() => [] as Problem[]),
+    all<{ user_id: string; error: string | null; status: string; created_at: string }>(admin, "pending_uploads", "user_id, error, status, created_at", dayAgo)
+      .then((r) => r.filter((p) => p.status === "failed").map((p) => ({ user_id: p.user_id, kind: "upload", message: p.error || "Batch upload failed.", created_at: p.created_at })))
+      .catch(() => [] as Problem[]),
+  ]).then(([u, ue, c, d, fb, errs, batchErrs]) => [u, ue, c, d, fb, [...errs, ...batchErrs]] as const);
   const usageMonth = usageEver.filter((e) => e.created_at >= month);
   const docsMonth = docsEver.filter((d) => d.created_at >= month);
 
@@ -97,6 +104,11 @@ export async function buildSummary(admin: SupabaseClient, now = new Date()) {
     const plan = plans[i];
 
     const flags: string[] = [];
+    const myProblems = problems.filter((p) => p.user_id === u.id);
+    const failedUploads = myProblems.filter((p) => p.kind === "upload").length;
+    const failedQuestions = myProblems.filter((p) => p.kind === "question").length;
+    if (failedUploads) flags.push(`${failedUploads} failed upload${failedUploads > 1 ? "s" : ""}`);
+    if (failedQuestions) flags.push(`${failedQuestions} failed question${failedQuestions > 1 ? "s" : ""}`);
     const age = (now.getTime() - new Date(u.created_at).getTime()) / DAY;
     if (!everUploaded.has(u.id) && u.email_confirmed_at && age >= 1) flags.push(`No upload yet (joined ${Math.floor(age)}d ago)`);
     if (plan.kind === "plus" && plan.cancelling) flags.push("Cancelling");
@@ -113,6 +125,7 @@ export async function buildSummary(admin: SupabaseClient, now = new Date()) {
       lastSignIn: fmtDay(u.last_sign_in_at),
       lastActive: fmtDay(lastUse.get(u.id)),
       docsTotal: docsEver.filter((d) => d.user_id === u.id).length,
+      problemsDay: myProblems.length,
       uploadsDay: day.filter((e) => e.kind === "upload").length,
       questionsDay: day.filter((e) => e.kind === "question").length,
       uploadsMonth,
@@ -147,9 +160,18 @@ export async function buildSummary(admin: SupabaseClient, now = new Date()) {
   const needAttention = rows.filter((r) => r.flag);
   const emailOf = new Map(users.map((u) => [u.id, u.email ?? "(no email)"]));
   const newFeedback = feedback.map((f) => ({ email: emailOf.get(f.user_id) ?? "(unknown)", message: f.message }));
+  // What went wrong, grouped by person and message, so ten copies of one error read as one line.
+  const problemGroups = new Map<string, { email: string; kind: string; message: string; count: number }>();
+  for (const p of problems) {
+    const key = `${p.user_id}|${p.kind}|${p.message}`;
+    const g = problemGroups.get(key) ?? { email: emailOf.get(p.user_id) ?? "(unknown)", kind: p.kind, message: p.message, count: 0 };
+    g.count++;
+    problemGroups.set(key, g);
+  }
+  const problemList = [...problemGroups.values()].sort((a, b) => b.count - a.count);
 
   const dateLabel = now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "America/Los_Angeles" });
-  const subject = `Docketr daily: ${newSignups.length} new, ${activeDay} active, ${totals.uploadsDay} uploads (${dateLabel})`;
+  const subject = `Docketr daily: ${newSignups.length} new, ${activeDay} active, ${totals.uploadsDay} uploads${problems.length ? `, ${problems.length} problems` : ""} (${dateLabel})`;
 
   // ---- plain text ----
   const lines = [
@@ -164,6 +186,9 @@ export async function buildSummary(admin: SupabaseClient, now = new Date()) {
     "OVERALL",
     `Accounts: ${totals.users} · Paying: ${totals.paying}`,
     `Claude cost this month: ${money(totals.costMonth)}`,
+    "",
+    "PROBLEMS (failed uploads and questions)",
+    ...(problemList.length ? problemList.map((p) => `- ${p.email} (${p.kind}${p.count > 1 ? ` x${p.count}` : ""}): ${p.message}`) : ["None."]),
     "",
     "NEW FEEDBACK",
     ...(newFeedback.length ? newFeedback.map((f) => `- ${f.email}: "${f.message}"`) : ["None."]),
@@ -186,11 +211,11 @@ export async function buildSummary(admin: SupabaseClient, now = new Date()) {
   const td = "padding:6px 8px;border-bottom:1px solid #ddd;text-align:left;vertical-align:top;";
   const th = td + "font-weight:600;border-bottom:2px solid #222;";
   const table = `<table style="border-collapse:collapse;font-size:13px;width:100%;">
-<tr><th style="${th}">Person</th><th style="${th}">Plan</th><th style="${th}">Joined</th><th style="${th}">Last sign-in</th><th style="${th}">Last active</th><th style="${th}">Docs saved</th><th style="${th}">24h up / ask</th><th style="${th}">Month up / ask</th><th style="${th}">Credits</th><th style="${th}">Claude cost</th><th style="${th}">Flag</th></tr>
+<tr><th style="${th}">Person</th><th style="${th}">Plan</th><th style="${th}">Joined</th><th style="${th}">Last sign-in</th><th style="${th}">Last active</th><th style="${th}">Docs saved</th><th style="${th}">Problems 24h</th><th style="${th}">24h up / ask</th><th style="${th}">Month up / ask</th><th style="${th}">Credits</th><th style="${th}">Claude cost</th><th style="${th}">Flag</th></tr>
 ${rows
   .map(
     (r) =>
-      `<tr><td style="${td}">${esc(r.email)}</td><td style="${td}">${esc(r.plan)}</td><td style="${td}">${r.signedUp}</td><td style="${td}">${r.lastSignIn}</td><td style="${td}">${r.lastActive}</td><td style="${td}">${r.docsTotal}</td><td style="${td}">${r.uploadsDay} / ${r.questionsDay}</td><td style="${td}">${r.uploadsMonth} / ${r.questionsMonth}</td><td style="${td}">${r.credits}/${PLUS_CREDITS_PER_MONTH}</td><td style="${td}">${money(r.costMonth)}</td><td style="${td}${r.flag ? "color:#b3261e;" : ""}">${esc(r.flag)}</td></tr>`,
+      `<tr><td style="${td}">${esc(r.email)}</td><td style="${td}">${esc(r.plan)}</td><td style="${td}">${r.signedUp}</td><td style="${td}">${r.lastSignIn}</td><td style="${td}">${r.lastActive}</td><td style="${td}">${r.docsTotal}</td><td style="${td}${r.problemsDay ? "color:#b3261e;" : ""}">${r.problemsDay}</td><td style="${td}">${r.uploadsDay} / ${r.questionsDay}</td><td style="${td}">${r.uploadsMonth} / ${r.questionsMonth}</td><td style="${td}">${r.credits}/${PLUS_CREDITS_PER_MONTH}</td><td style="${td}">${money(r.costMonth)}</td><td style="${td}${r.flag ? "color:#b3261e;" : ""}">${esc(r.flag)}</td></tr>`,
   )
   .join("\n")}
 </table>`;
@@ -201,6 +226,8 @@ ${rows
 Active people: <b>${activeDay}</b><br>Uploads: <b>${totals.uploadsDay}</b> · Questions: <b>${totals.questionsDay}</b><br>Claude cost: <b>${money(totals.costDay)}</b></p>
 <h3 style="margin:16px 0 6px;">Overall</h3>
 <p style="margin:0;">Accounts: <b>${totals.users}</b> · Paying: <b>${totals.paying}</b><br>Claude cost this month: <b>${money(totals.costMonth)}</b></p>
+<h3 style="margin:16px 0 6px;">Problems (failed uploads and questions)</h3>
+${problemList.length ? `<ul style="margin:0;padding-left:18px;">${problemList.map((p) => `<li>${esc(p.email)} (${p.kind}${p.count > 1 ? ` ×${p.count}` : ""}): ${esc(p.message)}</li>`).join("")}</ul>` : `<p style="margin:0;">None.</p>`}
 <h3 style="margin:16px 0 6px;">New feedback</h3>
 ${newFeedback.length ? `<ul style="margin:0;padding-left:18px;">${newFeedback.map((f) => `<li>${esc(f.email)}: “${esc(f.message)}”</li>`).join("")}</ul>` : `<p style="margin:0;">None.</p>`}
 <h3 style="margin:16px 0 6px;">Needs attention</h3>

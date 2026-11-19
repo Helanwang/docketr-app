@@ -3,6 +3,7 @@
 // Claude's "citations" feature returns the exact passage each part of the answer came from.
 
 import Anthropic from "@anthropic-ai/sdk";
+import { logError } from "@/lib/errors";
 import { NextResponse } from "next/server";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
 import { triage, type PickableDoc } from "@/lib/pick-docs";
@@ -180,10 +181,12 @@ async function handleAskInner(body: any, emit?: Emit) {
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return fail("Please sign in first.", 401);
+  // Failures after sign-in go into the error log for the daily summary (lib/errors.ts).
+  const failLog = async (message: string, status: number) => { await logError(supabase, "question", message, status, undefined); return fail(message, status); };
 
   const question = typeof body?.question === "string" ? body.question.trim() : "";
-  if (!question) return fail("Type a question first.", 400);
-  if (question.length > 1000) return fail("Keep the question under 1,000 characters.", 400);
+  if (!question) return failLog("Type a question first.", 400);
+  if (question.length > 1000) return failLog("Keep the question under 1,000 characters.", 400);
 
   // RLS guarantees this only returns the signed-in user's own documents.
   const { data: docs, error } = await supabase
@@ -191,12 +194,12 @@ async function handleAskInner(body: any, emit?: Emit) {
     .select("id, title, document_type, summary, details, full_text, created_at")
     .order("created_at", { ascending: false })
     .limit(MAX_DOCS);
-  if (error) return fail("Couldn't load your documents.", 500);
-  if (!docs || docs.length === 0) return fail("You haven't saved any documents yet. Upload one first.", 400);
+  if (error) return failLog("Couldn't load your documents.", 500);
+  if (!docs || docs.length === 0) return failLog("You haven't saved any documents yet. Upload one first.", 400);
 
   // A plan is needed, and the monthly question limit applies (checked before any Claude call).
   const quota = await takeQuota(supabase, await getPlan(auth.user), "question");
-  if (!quota.ok) return fail(quota.message, quota.status);
+  if (!quota.ok) return failLog(quota.message, quota.status);
 
   const client = claudeClient();
   try {
@@ -345,7 +348,7 @@ Sources: back each fact with the exact line from the document that states that f
     let { response, parts, raw } = await answerOnce(primaryModel, undefined, emit);
     emit?.({ type: "status", step: 4 }); // writing done; now checking and attaching sources
     const firstUsage = response.usage;
-    if (response.stop_reason === "refusal") return fail("Claude declined to answer that.", 400);
+    if (response.stop_reason === "refusal") return failLog("Claude declined to answer that.", 400);
 
     // Free backup sources: any piece with an amount, date or ID but no source gets the document
     // line that contains that exact number (Claude occasionally skips citations).
@@ -422,15 +425,15 @@ Sources: back each fact with the exact line from the document that states that f
 
     return NextResponse.json({ parts, rechecked: retried });
   } catch (e) {
-    if (e instanceof Anthropic.RateLimitError) return fail("Too many requests. Wait a minute and try again.", 429);
-    if (e instanceof Anthropic.AuthenticationError) return fail("The Claude API key was rejected. Check .env.local.", 500);
+    if (e instanceof Anthropic.RateLimitError) return failLog("Too many requests. Wait a minute and try again.", 429);
+    if (e instanceof Anthropic.AuthenticationError) return failLog("The Claude API key was rejected. Check .env.local.", 500);
     if (e instanceof Anthropic.BadRequestError && /credit balance/i.test(e.message)) {
-      return fail("Docketr's Claude credit has run out. Add credit at console.anthropic.com → Billing, then try again.", 402);
+      return failLog("Docketr's Claude credit has run out. Add credit at console.anthropic.com → Billing, then try again.", 402);
     }
     if (e instanceof Anthropic.APIError) {
       console.error(`Claude API error ${e.status}`);
-      return fail("Claude had a problem. Try again in a moment.", 502);
+      return failLog("Claude had a problem. Try again in a moment.", 502);
     }
-    return fail("Something went wrong.", 500);
+    return failLog("Something went wrong.", 500);
   }
 }

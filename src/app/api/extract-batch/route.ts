@@ -5,6 +5,7 @@
 import crypto from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
+import { logError } from "@/lib/errors";
 import { buildBatchRead, SUPPORTED_TYPES, type SupportedType } from "@/lib/extract";
 import { createClient } from "@/lib/supabase/server";
 import { topicsHint } from "@/lib/organize";
@@ -25,19 +26,21 @@ export async function POST(request: Request) {
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return fail("Please sign in first.", 401);
+  // Failures after sign-in go into the error log for the daily summary (lib/errors.ts).
+  const failLog = async (message: string, status: number) => { await logError(supabase, "upload", message, status, undefined); return fail(message, status); };
 
   const form = await request.formData();
   const files = form.getAll("file").filter((f): f is File => f instanceof File);
-  if (files.length === 0) return fail("No files received.", 400);
-  if (files.length > MAX_FILES) return fail(`Up to ${MAX_FILES} files at a time.`, 400);
+  if (files.length === 0) return failLog("No files received.", 400);
+  if (files.length > MAX_FILES) return failLog(`Up to ${MAX_FILES} files at a time.`, 400);
   for (const f of files) {
-    if (!SUPPORTED_TYPES.includes(f.type as SupportedType)) return fail(`${f.name}: Docketr reads photos (JPG, PNG, WebP) and PDFs.`, 400);
-    if (f.size > MAX_BYTES) return fail(`${f.name} is over 20 MB.`, 400);
+    if (!SUPPORTED_TYPES.includes(f.type as SupportedType)) return failLog(`${f.name}: Docketr reads photos (JPG, PNG, WebP) and PDFs.`, 400);
+    if (f.size > MAX_BYTES) return failLog(`${f.name} is over 20 MB.`, 400);
   }
 
   // A plan is needed, and all these files must fit in the upload limit.
   const quota = await takeQuota(supabase, await getPlan(auth.user), "upload", files.length);
-  if (!quota.ok) return fail(quota.message, quota.status);
+  if (!quota.ok) return failLog(quota.message, quota.status);
 
   const { data: existing } = await supabase.from("documents").select("folder_path");
   const hint = topicsHint((existing ?? []).map((r) => r.folder_path as string[] | null));
@@ -49,7 +52,7 @@ export async function POST(request: Request) {
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80);
     const filePath = `${auth.user.id}/${crypto.randomUUID()}-${safeName}`;
     const { error: upErr } = await supabase.storage.from("documents").upload(filePath, bytes, { contentType: file.type });
-    if (upErr) return fail(`Saving ${file.name} failed.`, 500);
+    if (upErr) return failLog(`Saving ${file.name} failed.`, 500);
     prepared.push({ id: crypto.randomUUID(), filePath, file, requestParams: await buildBatchRead(bytes, file.type as SupportedType, hint) });
   }
 
@@ -68,7 +71,7 @@ export async function POST(request: Request) {
     await supabase.storage.from("documents").remove(prepared.map((p) => p.filePath));
     console.error("Pending save failed:", rowErr.message);
     const detail = process.env.NODE_ENV !== "production" ? ` (${rowErr.message})` : "";
-    return fail(`Batch uploads aren't set up yet. Run supabase/update-11-pending-uploads.sql in Supabase.${detail}`, 500);
+    return failLog(`Batch uploads aren't set up yet. Run supabase/update-11-pending-uploads.sql in Supabase.${detail}`, 500);
   }
 
   // (Test-only: `dry_run` checks the saves work, then undoes them without calling Claude.)
@@ -91,6 +94,6 @@ export async function POST(request: Request) {
     await supabase.from("pending_uploads").delete().in("id", prepared.map((p) => p.id));
     await supabase.storage.from("documents").remove(prepared.map((p) => p.filePath));
     const credit = e instanceof Anthropic.BadRequestError && /credit balance/i.test(e.message);
-    return fail(credit ? "Docketr's Claude credit has run out." : "Couldn't send the files to be read. Try again.", credit ? 402 : 502);
+    return failLog(credit ? "Docketr's Claude credit has run out." : "Couldn't send the files to be read. Try again.", credit ? 402 : 502);
   }
 }
