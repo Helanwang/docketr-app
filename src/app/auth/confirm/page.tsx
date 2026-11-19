@@ -53,6 +53,14 @@ function Confirm() {
         await live.send({ type: "broadcast", event: "confirmed", payload: {} }).catch(() => {});
         await supabase.removeChannel(live);
       }
+      // Email Helan about the new sign-up (api/notify-signup checks it's really new). Don't let a slow
+      // or failed alert hold up the thank-you page for more than a few seconds.
+      if (type === "signup" || type === "email") {
+        await Promise.race([
+          fetch("/api/notify-signup", { method: "POST" }).catch(() => {}),
+          new Promise((r) => setTimeout(r, 3000)),
+        ]);
+      }
       await supabase.auth.signOut({ scope: "local" });
       try { new BroadcastChannel("docketr-auth").postMessage("confirmed"); } catch {}
       setState("confirmed");
