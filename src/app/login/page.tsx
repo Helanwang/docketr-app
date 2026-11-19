@@ -2,7 +2,7 @@
 
 // Sign in or create an account. One centered card, in the style of Wispr Flow's
 // "Get started" page: serif heading, outlined buttons, underline-only fields.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -43,22 +43,36 @@ export default function Login() {
   // just typed, every 12 seconds, when this tab comes back into view, and right away when the confirm
   // page in this browser says so. Once confirmed, sign-in works and the app opens (Helan, 2026-11-19).
   // 12 seconds keeps under Supabase's limit of 30 sign-ins per 5 minutes. Stops after 30 minutes.
+  // The Mac pauses timers in windows that aren't in front (seen 2026-11-19: no tries while Helan was on
+  // her phone), so it also tries the moment the window is clicked or shown again, and the
+  // "I've confirmed" button tries on demand. Opens the app with a full page load, because a soft
+  // router jump could reuse the old "signed out, go to /login" answer and look like nothing happened.
+  const tryInRef = useRef<() => Promise<boolean>>(async () => false);
+  const [checking, setChecking] = useState(false);
   useEffect(() => {
     if (!sent || !password) return;
     const supabase = createClient();
     let done = false;
     let busyTry = false;
     const tryIn = async () => {
-      if (done || busyTry) return;
+      if (done) return true;
+      if (busyTry) return false;
       busyTry = true;
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       busyTry = false;
-      if (!error && !done) { done = true; router.replace("/"); }
+      if (error || done) return false;
+      done = true;
+      window.location.replace("/");
+      return true;
     };
+    tryInRef.current = tryIn;
     const timer = setInterval(tryIn, 12000);
     const stop = setTimeout(() => clearInterval(timer), 30 * 60 * 1000);
     const onVisible = () => { if (document.visibilityState === "visible") tryIn(); };
+    const onFocus = () => { tryIn(); };
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("pageshow", onFocus);
     let channel: BroadcastChannel | null = null;
     try { channel = new BroadcastChannel("docketr-auth"); channel.onmessage = () => tryIn(); } catch {}
     return () => {
@@ -66,9 +80,19 @@ export default function Login() {
       clearInterval(timer);
       clearTimeout(stop);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("pageshow", onFocus);
       channel?.close();
     };
-  }, [sent, email, password, router]);
+  }, [sent, email, password]);
+
+  async function checkNow() {
+    setChecking(true);
+    setError("");
+    const ok = await tryInRef.current();
+    if (!ok) setError("Not confirmed yet. Tap \"Confirm my email\" in the email first, then try again.");
+    setChecking(false);
+  }
 
   async function google() {
     const supabase = createClient();
@@ -135,6 +159,10 @@ export default function Login() {
             We sent a confirmation link to <b>{email}</b>. You can open it on your phone. Once you confirm, this page signs you in by itself. The email can take a few minutes, so look in spam too.
           </p>
           <p className="auth-hint" style={{ textAlign: "center" }}>Waiting for you to confirm…</p>
+          <button type="button" className="auth-submit" onClick={checkNow} disabled={checking}>
+            {checking ? "Checking…" : "I've confirmed my email"}
+          </button>
+          {error && <p className="auth-msg err">{error}</p>}
           <button type="button" className="auth-switch" onClick={() => { setSent(false); setStep("email"); setPassword(""); }}>
             Use a different email
           </button>
