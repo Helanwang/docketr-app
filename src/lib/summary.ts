@@ -9,6 +9,7 @@
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { CREDITS_PER_QUESTION, CREDITS_PER_UPLOAD, PLUS_AI_BUDGET_USD, PLUS_CREDITS_PER_MONTH, getPlan, type Plan } from "@/lib/plan";
 import { monthStart } from "@/lib/usage";
+import { profitFor, profitHtml, profitText, type Profit } from "@/lib/profit";
 
 type Usage = { user_id: string; kind: "upload" | "question"; created_at: string };
 type Cost = { user_id: string; cost_usd: number | string; created_at: string };
@@ -68,7 +69,8 @@ async function allUsers(admin: SupabaseClient): Promise<User[]> {
   }
 }
 
-export async function buildSummary(admin: SupabaseClient, now = new Date()) {
+// withProfit: add the weekly profit check (the cron route turns it on for Mondays, Pacific time).
+export async function buildSummary(admin: SupabaseClient, now = new Date(), withProfit = false) {
   const dayAgo = new Date(now.getTime() - DAY).toISOString();
   const month = monthStart(now).toISOString();
 
@@ -170,8 +172,18 @@ export async function buildSummary(admin: SupabaseClient, now = new Date()) {
   }
   const problemList = [...problemGroups.values()].sort((a, b) => b.count - a.count);
 
+  // Weekly profit check: the last 7 days, and this month so far (only payers who aren't the owner count).
+  let profit: Profit[] = [];
+  if (withProfit) {
+    const payers = plans.filter((p) => p.kind === "plus").length;
+    profit = await Promise.all([
+      profitFor(admin, "Last 7 days", new Date(now.getTime() - 7 * DAY), now, payers),
+      profitFor(admin, "This month so far", monthStart(now), now, payers),
+    ]);
+  }
+
   const dateLabel = now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "America/Los_Angeles" });
-  const subject = `Docketr daily: ${newSignups.length} new, ${activeDay} active, ${totals.uploadsDay} uploads${problems.length ? `, ${problems.length} problems` : ""} (${dateLabel})`;
+  const subject = `Docketr daily: ${newSignups.length} new, ${activeDay} active, ${totals.uploadsDay} uploads${problems.length ? `, ${problems.length} problems` : ""}${profit.length ? " + weekly profit" : ""} (${dateLabel})`;
 
   // ---- plain text ----
   const lines = [
@@ -187,6 +199,7 @@ export async function buildSummary(admin: SupabaseClient, now = new Date()) {
     `Accounts: ${totals.users} · Paying: ${totals.paying}`,
     `Claude cost this month: ${money(totals.costMonth)}`,
     "",
+    ...(profit.length ? [...profitText(profit), ""] : []),
     "PROBLEMS (failed uploads and questions)",
     ...(problemList.length ? problemList.map((p) => `- ${p.email} (${p.kind}${p.count > 1 ? ` x${p.count}` : ""}): ${p.message}`) : ["None."]),
     "",
@@ -226,6 +239,7 @@ ${rows
 Active people: <b>${activeDay}</b><br>Uploads: <b>${totals.uploadsDay}</b> · Questions: <b>${totals.questionsDay}</b><br>Claude cost: <b>${money(totals.costDay)}</b></p>
 <h3 style="margin:16px 0 6px;">Overall</h3>
 <p style="margin:0;">Accounts: <b>${totals.users}</b> · Paying: <b>${totals.paying}</b><br>Claude cost this month: <b>${money(totals.costMonth)}</b></p>
+${profit.length ? profitHtml(profit) : ""}
 <h3 style="margin:16px 0 6px;">Problems (failed uploads and questions)</h3>
 ${problemList.length ? `<ul style="margin:0;padding-left:18px;">${problemList.map((p) => `<li>${esc(p.email)} (${p.kind}${p.count > 1 ? ` ×${p.count}` : ""}): ${esc(p.message)}</li>`).join("")}</ul>` : `<p style="margin:0;">None.</p>`}
 <h3 style="margin:16px 0 6px;">New feedback</h3>

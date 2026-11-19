@@ -25,7 +25,9 @@ export async function GET(request: Request) {
 
   let mail;
   try {
-    mail = await buildSummary(admin);
+    // Mondays (Pacific) also get the weekly profit check; ?profit=1 adds it on any day.
+    const weekday = new Date().toLocaleDateString("en-US", { weekday: "short", timeZone: "America/Los_Angeles" });
+    mail = await buildSummary(admin, new Date(), weekday === "Mon" || url.searchParams.get("profit") === "1");
   } catch (e) {
     console.error("Daily summary couldn't read its data:", e);
     return NextResponse.json({ error: "Couldn't read the data. Nothing was sent." }, { status: 500 });
