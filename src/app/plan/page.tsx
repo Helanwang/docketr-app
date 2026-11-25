@@ -1,4 +1,4 @@
-// The Plan page (opened from Settings): one paid plan, Docketr, $15/month. No free plan, no yearly plan.
+// The Plan page (opened from Settings): one paid plan, Docketr, $10/month. No free plan, no yearly plan.
 // "Start" opens Stripe Checkout; "Manage or cancel" opens Stripe's billing portal.
 // Which plan someone is on comes from Stripe (src/lib/plan.ts). Limits are enforced in src/lib/usage.ts.
 import Link from "next/link";

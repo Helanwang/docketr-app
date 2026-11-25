@@ -10,12 +10,13 @@ import Stripe from "stripe";
 // Docketr has one paid plan, monthly only, and no free plan (Helan, 2026-11-15). Prices and limits live here only.
 // People see CREDITS, never dollars: the plan includes 100 credits a month, a question uses 1 and an
 // upload uses 3. Credits are priced to cover real cost with room to spare (see "Your AI costs" in
-// Settings for the comparison). Behind the scenes there is also a dollar safeguard: $15 minus Stripe's
-// fee (about $0.74) leaves $14.26, and the AI work pauses once one person's REAL Claude cost reaches
-// $4.26 in a month. That guarantees at least $10 profit per paying user whatever they do, even if a
+// Settings for the comparison). Behind the scenes there is also a dollar safeguard: $10 minus Stripe's
+// fee (about $0.66) leaves $9.34, and the AI work pauses once one person's REAL Claude cost reaches
+// $4.26 in a month. That keeps at least about $5.08 profit per paying user whatever they do, even if a
 // few huge scans cost more than their credits suggest. Everything resets on the 1st.
+// Price lowered from $15 to $10 after friend feedback (Helan, 2026-11-24); the safeguard was not changed.
 // (A yearly plan can't meet the profit rule at a discount, so there isn't one.)
-export const PLUS_PRICE = 15; // dollars per month
+export const PLUS_PRICE = 10; // dollars per month
 export const PLUS_CREDITS_PER_MONTH = 100; // credits per calendar month
 export const CREDITS_PER_UPLOAD = 3; // one new document
 export const CREDITS_PER_QUESTION = 1; // one question
