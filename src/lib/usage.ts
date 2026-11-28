@@ -2,7 +2,7 @@
 // month's credits are used up. Server-only. Credits reset on the 1st of each month.
 // Every upload and question adds a row to usage_events (supabase/update-16-usage.sql); credits used =
 // uploads x CREDITS_PER_UPLOAD + questions x CREDITS_PER_QUESTION.
-// Owner accounts skip all of this. Accounts with no plan can't upload or ask at all.
+// Owner accounts skip all of this. Free-trial accounts get a one-time allowance (FREE_CREDITS) that never resets.
 //
 // How a check works: count first (so a blocked request adds nothing), then add the rows, then count
 // again (so several requests arriving at once can't all sneak under the limit).
@@ -16,6 +16,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   CREDITS_PER_QUESTION,
   CREDITS_PER_UPLOAD,
+  FREE_AI_BUDGET_USD,
+  FREE_CREDITS,
   PLUS_AI_BUDGET_USD,
   PLUS_CREDITS_PER_MONTH,
   type Plan,
@@ -49,9 +51,13 @@ async function countSince(db: SupabaseClient, kind: QuotaKind, since: Date): Pro
   return error || count === null ? null : count;
 }
 
-// Credits used so far this month. Null if the usage table isn't there yet.
-async function creditsUsed(db: SupabaseClient, now: Date): Promise<number | null> {
-  const [uploads, questions] = await Promise.all([countSince(db, "upload", monthStart(now)), countSince(db, "question", monthStart(now))]);
+// Free-trial credits never reset, so they are counted from the beginning of time.
+const EPOCH = new Date(0);
+
+// Credits used since `since` (the 1st of this month for paying accounts, ever for the free trial).
+// Null if the usage table isn't there yet.
+async function creditsUsed(db: SupabaseClient, since: Date): Promise<number | null> {
+  const [uploads, questions] = await Promise.all([countSince(db, "upload", since), countSince(db, "question", since)]);
   if (uploads === null || questions === null) return null;
   return uploads * CREDITS_PER_UPLOAD + questions * CREDITS_PER_QUESTION;
 }
@@ -69,38 +75,65 @@ function blocked(kind: QuotaKind, need: number, used: number, now: Date): Quota 
   };
 }
 
-// Real Claude cost this month, in dollars. Null if the cost log table isn't there yet.
-export async function spentThisMonth(db: SupabaseClient, now = new Date()): Promise<number | null> {
+const UPGRADE_HINT = "Upgrade in Settings (Plan) to keep going.";
+
+// The free trial is used up (or this request needs more than what's left).
+function blockedFree(need: number, used: number): Quota {
+  const left = Math.max(0, FREE_CREDITS - used);
+  return {
+    ok: false,
+    status: 402,
+    message:
+      left > 0
+        ? `That needs ${need} credits and you have ${left} free credit${left === 1 ? "" : "s"} left. Try fewer files, or ${UPGRADE_HINT.toLowerCase()}`
+        : `You've used your ${FREE_CREDITS} free credits. ${UPGRADE_HINT} You can still view, download and delete your documents.`,
+  };
+}
+
+// Real Claude cost since `since`, in dollars. Null if the cost log table isn't there yet.
+export async function spentSince(db: SupabaseClient, since: Date): Promise<number | null> {
   const { data, error } = await db
     .from("ai_costs")
     .select("cost_usd")
-    .gte("created_at", monthStart(now).toISOString())
+    .gte("created_at", since.toISOString())
     .limit(10000);
   if (error || !data) return null;
   return data.reduce((sum, r) => sum + Number(r.cost_usd), 0);
 }
 
+// Real Claude cost this month, in dollars.
+export const spentThisMonth = (db: SupabaseClient, now = new Date()) => spentSince(db, monthStart(now));
+
 // Reserve credits for `amount` uploads or questions, or say why not.
+// Paying accounts get PLUS_CREDITS_PER_MONTH, reset on the 1st. Free-trial accounts get FREE_CREDITS once, ever.
 export async function takeQuota(db: SupabaseClient, plan: Plan, kind: QuotaKind, amount = 1, now = new Date()): Promise<Quota> {
   if (plan.kind === "owner") return { ok: true };
   if (plan.kind === "none") return { ok: false, status: 402, message: NO_PLAN_MESSAGE };
 
+  const free = plan.kind === "free";
+  const limit = free ? FREE_CREDITS : PLUS_CREDITS_PER_MONTH;
+  const since = free ? EPOCH : monthStart(now);
+  const budget = free ? FREE_AI_BUDGET_USD : PLUS_AI_BUDGET_USD;
+  const stop = (need: number, used: number) => (free ? blockedFree(need, used) : blocked(kind, need, used, now));
+
   const need = creditsFor(kind, amount);
-  const before = await creditsUsed(db, now);
+  const before = await creditsUsed(db, since);
   if (before === null) {
     console.error("Usage check skipped: run supabase/update-16-usage.sql.");
     return { ok: true };
   }
-  if (before + need > PLUS_CREDITS_PER_MONTH) return blocked(kind, need, before, now);
+  if (before + need > limit) return stop(need, before);
 
   // The hidden dollar safeguard: a typical person never gets near it.
-  const spent = await spentThisMonth(db, now);
-  if (spent !== null && spent >= PLUS_AI_BUDGET_USD) {
-    return {
-      ok: false,
-      status: 429,
-      message: `You've reached this month's usage allowance for Docketr. It resets on ${prettyDay(nextMonthStart(now))}. You can still view, download and delete your documents.`,
-    };
+  const spent = await spentSince(db, since);
+  if (spent !== null && spent >= budget) {
+    return free
+      ? blockedFree(need, limit)
+      : {
+          ok: false,
+          status: 429,
+          message: `You've reached this month's usage allowance for Docketr. It resets on ${prettyDay(nextMonthStart(now))}. You can still view, download and delete your documents.`,
+        };
   }
 
   const { error } = await db.from("usage_events").insert(Array.from({ length: amount }, () => ({ kind })));
@@ -108,18 +141,22 @@ export async function takeQuota(db: SupabaseClient, plan: Plan, kind: QuotaKind,
     console.error("Usage log failed:", error.message);
     return { ok: true };
   }
-  const after = await creditsUsed(db, now);
-  if (after !== null && after > PLUS_CREDITS_PER_MONTH) return blocked(kind, need, PLUS_CREDITS_PER_MONTH, now); // lost a race with a parallel request
+  const after = await creditsUsed(db, since);
+  if (after !== null && after > limit) return stop(need, limit); // lost a race with a parallel request
   return { ok: true };
 }
 
-// For display: credits used and left this month. Null if the usage table isn't there yet.
+// For display: credits used and left (this month for paying accounts, in total for the free trial).
+// `resets` is empty for the free trial because it never resets. Null if the usage table isn't there yet.
 export async function getUsage(
   db: SupabaseClient,
   now = new Date(),
+  plan?: Plan,
 ): Promise<{ used: number; left: number; total: number; resets: string } | null> {
-  const used = await creditsUsed(db, now);
+  const free = plan?.kind === "free";
+  const total = free ? FREE_CREDITS : PLUS_CREDITS_PER_MONTH;
+  const used = await creditsUsed(db, free ? EPOCH : monthStart(now));
   if (used === null) return null;
-  const capped = Math.min(used, PLUS_CREDITS_PER_MONTH);
-  return { used: capped, left: PLUS_CREDITS_PER_MONTH - capped, total: PLUS_CREDITS_PER_MONTH, resets: prettyDay(nextMonthStart(now)) };
+  const capped = Math.min(used, total);
+  return { used: capped, left: total - capped, total, resets: free ? "" : prettyDay(nextMonthStart(now)) };
 }

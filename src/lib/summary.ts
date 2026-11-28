@@ -43,6 +43,7 @@ const money = (n: number) => `$${n.toFixed(2)}`;
 function planLabel(p: Plan): string {
   if (p.kind === "owner") return "Owner";
   if (p.kind === "none") return "No plan";
+  if (p.kind === "free") return "Free trial";
   return p.cancelling ? "Paying (cancelling)" : "Paying";
 }
 
@@ -114,8 +115,8 @@ export async function buildSummary(admin: SupabaseClient, now = new Date(), with
     const age = (now.getTime() - new Date(u.created_at).getTime()) / DAY;
     if (!everUploaded.has(u.id) && u.email_confirmed_at && age >= 1) flags.push(`No upload yet (joined ${Math.floor(age)}d ago)`);
     if (plan.kind === "plus" && plan.cancelling) flags.push("Cancelling");
-    if (plan.kind !== "owner" && credits >= PLUS_CREDITS_PER_MONTH * 0.8) flags.push(`Near credit limit (${credits}/${PLUS_CREDITS_PER_MONTH})`);
-    if (plan.kind !== "owner" && costMonth >= PLUS_AI_BUDGET_USD * 0.8) flags.push(`High AI cost (${money(costMonth)})`);
+    if (plan.kind === "plus" && credits >= PLUS_CREDITS_PER_MONTH * 0.8) flags.push(`Near credit limit (${credits}/${PLUS_CREDITS_PER_MONTH})`);
+    if (plan.kind === "plus" && costMonth >= PLUS_AI_BUDGET_USD * 0.8) flags.push(`High AI cost (${money(costMonth)})`);
     const last = lastUse.get(u.id);
     if (last && now.getTime() - new Date(last).getTime() > 7 * DAY) flags.push("Inactive 7+ days");
     if (!u.email_confirmed_at) flags.push("Email not confirmed");

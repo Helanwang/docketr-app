@@ -12,6 +12,7 @@ import { PlanButton } from "../plan/plan-button";
 import { DeleteAccount } from "../account/delete-account";
 import { ChangePassword } from "./change-password";
 import { SharedLinks } from "./shared-links";
+import { DisplayLink } from "./display-link";
 
 export const dynamic = "force-dynamic";
 
@@ -21,11 +22,11 @@ export default async function SettingsPage() {
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) redirect("/login");
 
-  const [{ data: profile, error: profileError }, plan, usage] = await Promise.all([
+  const [{ data: profile, error: profileError }, plan] = await Promise.all([
     supabase.from("profiles").select("reminders_enabled").maybeSingle(),
     getPlan(auth.user),
-    getUsage(supabase),
   ]);
+  const usage = await getUsage(supabase, new Date(), plan);
   // Owner only (emails in UNLIMITED_EMAILS): what Claude really cost, from the cost log (update-17).
   const isOwner = isUnlimited(auth.user.email);
   const costs = isOwner ? await costSummary(supabase) : null;
@@ -42,7 +43,9 @@ export default async function SettingsPage() {
       ? "Owner account (no plan needed, no limits)"
       : plan.kind === "plus"
         ? `Docketr (${plan.billing})${plan.cancelling ? `, ends ${plan.renews ?? "at period end"}` : plan.renews ? `, renews ${plan.renews}` : ""}`
-        : "No active plan";
+        : plan.kind === "free"
+          ? "Free trial"
+          : "No active plan";
   return (
     <main className="wrap">
       <Header email={auth.user.email} />
@@ -76,11 +79,13 @@ export default async function SettingsPage() {
               <span className="set-key">Your plan</span>
               <span className="set-val">{planText}</span>
             </div>
-            {plan.kind === "plus" && usage && (
+            {(plan.kind === "plus" || plan.kind === "free") && usage && (
               <div className="set-row">
                 <span className="set-key">Used</span>
                 <span className="set-val">
-                  {usage.used} of {usage.total} credits this month · {usage.left} left (resets {usage.resets})
+                  {plan.kind === "free"
+                    ? `${usage.used} of ${usage.total} free credits · ${usage.left} left (one-time, they don't reset)`
+                    : `${usage.used} of ${usage.total} credits this month · ${usage.left} left (resets ${usage.resets})`}
                 </span>
               </div>
             )}
@@ -93,7 +98,7 @@ export default async function SettingsPage() {
                     <Link href="/plan" className="link">Compare plans</Link>
                   </>
                 ) : (
-                  <Link href="/plan" className="link">Choose a plan</Link>
+                  <Link href="/plan" className="link">{plan.kind === "free" ? "See the paid plan" : "Choose a plan"}</Link>
                 )}
               </span>
             </div>
@@ -143,6 +148,8 @@ export default async function SettingsPage() {
           )}
 
           <SharedLinks />
+
+          <DisplayLink />
 
           <div className="histlist-section"><h3>YOUR DATA</h3></div>
           <div className="box set-box">

@@ -1,4 +1,4 @@
-// The Plan page (opened from Settings): one paid plan, Docketr, $10/month. No free plan, no yearly plan.
+// The Plan page (opened from Settings): one paid plan, Docketr, $10/month, plus a one-time free trial. No yearly plan.
 // "Start" opens Stripe Checkout; "Manage or cancel" opens Stripe's billing portal.
 // Which plan someone is on comes from Stripe (src/lib/plan.ts). Limits are enforced in src/lib/usage.ts.
 import Link from "next/link";
@@ -10,6 +10,7 @@ import {
   CREDITS_PER_QUESTION,
   CREDITS_PER_UPLOAD,
   PLUS_CREDITS_PER_MONTH,
+  FREE_CREDITS,
   getPlan,
   stripeReady,
   stripeTestMode,
@@ -37,7 +38,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
 
   const { upgraded } = await searchParams;
   const plan = await getPlan(auth.user);
-  const usage = plan.kind === "plus" ? await getUsage(supabase) : null;
+  const usage = plan.kind === "plus" || plan.kind === "free" ? await getUsage(supabase, new Date(), plan) : null;
   const payReady = stripeReady();
 
   // The button at the bottom of each Plus box.
@@ -70,8 +71,8 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
       <Header email={auth.user.email} />
       <Link href="/settings" className="link">← Settings</Link>
       <p className="sub">
-        One plan with everything included, billed monthly. There is no free plan. You can cancel anytime and keep your
-        plan until the end of the month you paid for. Payments are not refunded (see{" "}
+        Everyone starts with {FREE_CREDITS} free credits to try Docketr, no card needed. The paid plan has everything
+        included, billed monthly. You can cancel anytime and keep your plan until the end of the month you paid for. Payments are not refunded (see{" "}
         <Link href="/terms" className="link">Terms</Link>).
       </p>
 
@@ -80,6 +81,13 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
       )}
       {upgraded && plan.kind !== "plus" && (
         <div className="box plan-note">Payment received. It can take a few seconds to show here, so refresh in a moment.</div>
+      )}
+      {plan.kind === "free" && !upgraded && usage && (
+        <div className="box plan-note">
+          {usage.left > 0
+            ? `You're on the free trial: ${usage.left} of ${usage.total} free credits left. Start the plan whenever you like to get ${PLUS_CREDITS_PER_MONTH} credits every month.`
+            : `You've used your ${usage.total} free credits. Start the plan to keep uploading and asking. You can still view, download and delete what you saved.`}
+        </div>
       )}
       {plan.kind === "none" && !upgraded && (
         <div className="box plan-note">You don&apos;t have an active plan yet. Pick one to upload documents and ask questions. You can still view, download and delete what you saved.</div>
@@ -91,7 +99,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
       )}
 
       {plan.kind === "owner" && <p className="muted plan-used">Your account is the owner account: no plan needed, no limits.</p>}
-      {usage && (
+      {usage && plan.kind === "plus" && (
         <p className="muted plan-used">
           Credits this month: {usage.used} of {usage.total} used · {usage.left} left (they reset {usage.resets}).
         </p>

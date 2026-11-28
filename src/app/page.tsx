@@ -8,7 +8,8 @@ import { PendingUploads } from "./pending-uploads";
 import { DocumentList, type ListDoc } from "./document-list";
 import { FirstRun } from "./first-run";
 import { PlanRequired } from "./plan-required";
-import { getPlan, hasAccess } from "@/lib/plan";
+import { CREDITS_PER_QUESTION, getPlan, hasAccess } from "@/lib/plan";
+import { getUsage } from "@/lib/usage";
 import { splitArea } from "@/lib/organize";
 import { FoldersView } from "./folders-view";
 import { ViewSwitch } from "./view-switch";
@@ -98,15 +99,19 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ v
     .order("created_at", { ascending: true });
   const pending = (pendingRows ?? []) as { id: string; file_name: string; status: "reading" | "failed"; error: string | null }[];
 
-  // No plan, no uploads: show how to start one instead of the upload box.
-  const canUse = hasAccess(await getPlan(auth.user));
+  // No plan, no uploads: show how to start one instead of the upload box. Free-trial accounts keep the upload
+  // box until their free credits are gone; then they see the upgrade (Helan, 2026-11-27).
+  const plan = await getPlan(auth.user);
+  const freeUsage = plan.kind === "free" ? await getUsage(supabase, new Date(), plan) : null;
+  const usedFree = plan.kind === "free" && freeUsage !== null && freeUsage.left < CREDITS_PER_QUESTION;
+  const canUse = hasAccess(plan) && !usedFree;
 
   return (
     <main className={view === "folders" ? "wrap wide" : "wrap"}>
       <Header email={auth.user.email} />
 
       {!canUse ? (
-        <PlanRequired hasDocs={listDocs.length > 0} />
+        <PlanRequired hasDocs={listDocs.length > 0} usedFree={usedFree} />
       ) : (
         <>
           {listDocs.length === 0 && pending.length === 0 && <FirstRun />}
