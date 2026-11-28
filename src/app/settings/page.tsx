@@ -12,7 +12,6 @@ import { PlanButton } from "../plan/plan-button";
 import { DeleteAccount } from "../account/delete-account";
 import { ChangePassword } from "./change-password";
 import { SharedLinks } from "./shared-links";
-import { DisplayLink } from "./display-link";
 
 export const dynamic = "force-dynamic";
 
@@ -148,8 +147,6 @@ export default async function SettingsPage() {
           )}
 
           <SharedLinks />
-
-          <DisplayLink />
 
           <div className="histlist-section"><h3>YOUR DATA</h3></div>
           <div className="box set-box">
