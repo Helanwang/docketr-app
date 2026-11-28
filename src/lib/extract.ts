@@ -177,14 +177,26 @@ export async function readDocument(
 ): Promise<Extracted> {
   if (mediaType === "application/pdf" && prefer === "auto") {
     try {
+      const tCopy = Date.now();
       const pdf = await pdfText(new Uint8Array(bytes));
-      if (pdf.hasText) return await extractDetailsFromText(pdf.text, existingFolders, model, effort);
+      console.log(`[upload-timing] pdf text copy ${Date.now() - tCopy}ms, ${pdf.text.length} characters, text found: ${pdf.hasText}`);
+      if (pdf.hasText) {
+        const tClaude = Date.now();
+        const result = await extractDetailsFromText(pdf.text, existingFolders, model, effort);
+        const out = (result.usage as { output_tokens?: number } | undefined)?.output_tokens;
+        console.log(`[upload-timing] Claude (${model}, effort ${effort}, text path) ${Date.now() - tClaude}ms, ${out ?? "?"} output tokens`);
+        return result;
+      }
     } catch (e) {
       // A PDF that pdf.js can't open still goes to Claude below.
       console.error("PDF text copy failed:", e instanceof Error ? e.message : e);
     }
   }
-  return extractDetails(bytes.toString("base64"), mediaType, existingFolders, model, effort);
+  const tRead = Date.now();
+  const result = await extractDetails(bytes.toString("base64"), mediaType, existingFolders, model, effort);
+  const out = (result.usage as { output_tokens?: number } | undefined)?.output_tokens;
+  console.log(`[upload-timing] Claude (${model}, effort ${effort}, whole-file path) ${Date.now() - tRead}ms, ${out ?? "?"} output tokens`);
+  return result;
 }
 
 // ---------------------------------------------------------------------------------------------
