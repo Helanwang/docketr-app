@@ -24,6 +24,7 @@ export async function middleware(request: NextRequest) {
   const onLogin = request.nextUrl.pathname === "/login";
   if (request.nextUrl.pathname === "/privacy" || request.nextUrl.pathname === "/terms") return response; // public pages
   if (request.nextUrl.pathname.startsWith("/s/")) return response; // public share links
+  if (request.nextUrl.pathname === "/map/demo" || request.nextUrl.pathname === "/demo-lease.pdf") return response; // sample map and its sample PDF, no account needed
   if (request.nextUrl.pathname === "/r/manage") return response; // email link page; checks its own signature
   // Sign-in links (email confirmation, password reset, Google) arrive here with nobody signed in yet.
   // They must reach their own route, which signs the person in; sending them to /login first broke them.
