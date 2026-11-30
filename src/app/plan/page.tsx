@@ -1,4 +1,4 @@
-// The Plan page (opened from Settings): one paid plan, Docketr, $10/month, plus a one-time free trial. No yearly plan.
+// The Plan page (opened from Settings): one paid plan, Docketr, $5/month. No free version (the free trial is off, see FREE_TRIAL_ON). No yearly plan.
 // "Start" opens Stripe Checkout; "Manage or cancel" opens Stripe's billing portal.
 // Which plan someone is on comes from Stripe (src/lib/plan.ts). Limits are enforced in src/lib/usage.ts.
 import Link from "next/link";
@@ -11,6 +11,7 @@ import {
   CREDITS_PER_UPLOAD,
   PLUS_CREDITS_PER_MONTH,
   FREE_CREDITS,
+  FREE_TRIAL_ON,
   getPlan,
   stripeReady,
   stripeTestMode,
@@ -71,8 +72,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
       <Header email={auth.user.email} />
       <Link href="/settings" className="link">← Settings</Link>
       <p className="sub">
-        Everyone starts with {FREE_CREDITS} free credits to try Docketr, no card needed. The paid plan has everything
-        included, billed monthly. You can cancel anytime and keep your plan until the end of the month you paid for. Payments are not refunded (see{" "}
+        {FREE_TRIAL_ON ? `Everyone starts with ${FREE_CREDITS} free credits to try Docketr, no card needed. The paid plan has everything included, billed monthly.` : "One plan with everything included, billed monthly."} You can cancel anytime and keep your plan until the end of the month you paid for. Payments are not refunded (see{" "}
         <Link href="/terms" className="link">Terms</Link>).
       </p>
 

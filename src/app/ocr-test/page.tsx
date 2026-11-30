@@ -68,10 +68,30 @@ async function pageImages(doc: Doc, setStatus: (s: string) => void) {
   return images;
 }
 
+// A page image as base64 JPEG/PNG (no "data:" prefix), for sending to Gemma.
+async function toBase64(img: HTMLCanvasElement | string): Promise<string> {
+  // Scanned pages: JPEG, at most 2000px on the long side, so each request stays well under Runpod's size limit.
+  if (typeof img !== "string") {
+    const scale = Math.min(1, 2000 / Math.max(img.width, img.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.width * scale);
+    c.height = Math.round(img.height * scale);
+    c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.9).split(",")[1];
+  }
+  const blob = await fetch(img).then((r) => r.blob());
+  return await new Promise((ok) => {
+    const fr = new FileReader();
+    fr.onload = () => ok(String(fr.result).split(",")[1]);
+    fr.readAsDataURL(blob);
+  });
+}
+
 function OcrTest() {
   const params = useSearchParams();
   const id = params.get("id");
   const limit = Number(params.get("limit") ?? 50);
+  const engine = params.get("engine") === "gemma" ? "gemma" : "tesseract"; // ?engine=gemma uses Gemma in Ollama on this Mac
   const [status, setStatus] = useState("Starting…");
   const [rows, setRows] = useState<Row[]>([]);
 
@@ -83,8 +103,8 @@ function OcrTest() {
         if (!list.docs) throw new Error(list.error ?? "No documents");
         const docs: Doc[] = (list.docs as Doc[]).filter((d) => (!id || d.id === id) && d.file_url).slice(0, limit);
         setStatus(`${docs.length} photos and scans to read…`);
-        const Tesseract = (await import("tesseract.js")).default;
-        const worker = await Tesseract.createWorker("eng");
+        const Tesseract = engine === "gemma" ? null : (await import("tesseract.js")).default;
+        const worker = Tesseract ? await Tesseract.createWorker("eng") : null;
         const done: Row[] = [];
         for (const doc of docs) {
           const t0 = performance.now();
@@ -93,9 +113,17 @@ function OcrTest() {
           let conf = 0;
           for (let i = 0; i < images.length; i++) {
             setStatus(`${doc.title}: reading page ${i + 1} of ${images.length}… (${done.length + 1} of ${docs.length})`);
-            const { data } = await worker.recognize(images[i]);
-            text += (i ? "\n\n" : "") + data.text;
-            conf += data.confidence;
+            if (engine === "gemma") {
+              const b64 = await toBase64(images[i]);
+              const r = await fetch("/api/gemma-ocr", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image: b64 }) }).then((x) => x.json());
+              if (r.error) throw new Error(r.error);
+              text += (i ? "\n\n" : "") + r.text;
+              conf += 0;
+            } else {
+              const { data } = await worker!.recognize(images[i]);
+              text += (i ? "\n\n" : "") + data.text;
+              conf += data.confidence;
+            }
           }
           const row: Row = {
             id: doc.id,
@@ -114,13 +142,13 @@ function OcrTest() {
           setRows([...done]);
           (window as unknown as { __ocr: Row[] }).__ocr = done;
         }
-        await worker.terminate();
+        await worker?.terminate();
         setStatus("Done");
       } catch (e) {
         setStatus(`Error: ${e instanceof Error ? e.message : String(e)}`);
       }
     })();
-  }, [id, limit]);
+  }, [id, limit, engine]);
 
   return (
     <main className="wrap">

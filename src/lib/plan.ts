@@ -7,17 +7,18 @@
 
 import Stripe from "stripe";
 
-// Docketr has one paid plan, monthly only, plus a one-time free trial (added 2026-11-27, see FREE_CREDITS below).
+// Docketr has one paid plan, monthly only, and no free version (Helan, 2026-11-30). The free trial added on
+// 2026-11-27 is switched off with FREE_TRIAL_ON below; its code is kept so it can be switched back on.
 // Prices and limits live here only.
 // People see CREDITS, never dollars: the plan includes 100 credits a month, a question uses 1 and an
 // upload uses 3. Credits are priced to cover real cost with room to spare (see "Your AI costs" in
-// Settings for the comparison). Behind the scenes there is also a dollar safeguard: $10 minus Stripe's
-// fee (about $0.66) leaves $9.34, and the AI work pauses once one person's REAL Claude cost reaches
-// $4.26 in a month. That keeps at least about $5.08 profit per paying user whatever they do, even if a
-// few huge scans cost more than their credits suggest. Everything resets on the 1st.
-// Price lowered from $15 to $10 after friend feedback (Helan, 2026-11-24); the safeguard was not changed.
+// Settings for the comparison). Behind the scenes there is also a dollar safeguard: $5 minus Stripe's
+// fee (about $0.48) leaves $4.52, and the AI work pauses once one person's REAL Claude cost reaches
+// $4.26 in a month, so even the heaviest user can't cost more than they pay. Everything resets on the 1st.
+// Price history: $15 (2026-11-15), $10 after friend feedback (2026-11-24), $5 (Helan, 2026-11-30).
+// The safeguard has stayed at $4.26 through these changes.
 // (A yearly plan can't meet the profit rule at a discount, so there isn't one.)
-export const PLUS_PRICE = 10; // dollars per month
+export const PLUS_PRICE = 5; // dollars per month
 export const PLUS_CREDITS_PER_MONTH = 100; // credits per calendar month
 export const CREDITS_PER_UPLOAD = 3; // one new document
 export const CREDITS_PER_QUESTION = 1; // one question
@@ -29,7 +30,8 @@ export const USD_PER_CREDIT = PLUS_AI_BUDGET_USD / PLUS_CREDITS_PER_MONTH;
 // up gets a one-time allowance of credits, no card needed. It does NOT reset. When it's used up, uploads and
 // questions pause and the upgrade is shown. Worst case it costs about 65 cents of real Claude cost per person
 // (15 credits x about 4.3 cents), and a hidden safeguard stops the AI work at FREE_AI_BUDGET_USD of real cost.
-export const FREE_CREDITS = 15; // one-time, about 5 documents
+export const FREE_TRIAL_ON = false; // Helan, 2026-11-30: no free version, just a lower price ($5)
+export const FREE_CREDITS = 15; // one-time, about 5 documents (only used when FREE_TRIAL_ON)
 export const FREE_AI_BUDGET_USD = 0.7; // hidden safeguard: real Claude cost per free person, ever
 
 export type Billing = "monthly" | "yearly";
@@ -75,8 +77,8 @@ export async function findOrCreateCustomer(user: User): Promise<Stripe.Customer>
 
 // Checks Stripe first, so the owner can also try paying in test mode and see Plus.
 export async function getPlan(user: User): Promise<Plan> {
-  // Anyone who isn't the owner or paying is on the free trial (see FREE_CREDITS above).
-  const fallback: Plan = isUnlimited(user.email) ? { kind: "owner" } : { kind: "free" };
+  // Anyone who isn't the owner or paying has no plan (or the free trial, if FREE_TRIAL_ON).
+  const fallback: Plan = isUnlimited(user.email) ? { kind: "owner" } : FREE_TRIAL_ON ? { kind: "free" } : { kind: "none" };
   if (!stripeReady()) return fallback;
   try {
     const customer = await findCustomer(user);

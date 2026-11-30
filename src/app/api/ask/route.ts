@@ -12,6 +12,7 @@ import { getPlan } from "@/lib/plan";
 import { takeQuota } from "@/lib/usage";
 import { LEAK, dropLeaks, quoteFromLines } from "@/lib/ask-clean";
 import { CostTally, claudeClient, recordCost } from "@/lib/claude";
+import { gemmaAnswer, gemmaAskOn } from "@/lib/gemma-answer";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -345,6 +346,36 @@ Sources: back each fact with the exact line from the document that states that f
     };
 
     emit?.({ type: "status", step: 2 });
+
+    // Gemma first, when switched on (ASK_ENGINE=gemma; see lib/gemma-answer.ts). Its answer is used
+    // only if it passes the same checks as Claude's: every amount, date or ID has a real document
+    // line behind it, at least one fact is sourced (unless it says "not found"), and no working text
+    // leaks. Anything else (slow or cold endpoint, broken reply) falls through to Claude below.
+    if (gemmaAskOn() && !testModel) {
+      const sent = docLines.map((d, i) => ({ id: chosen[i].id as string, title: d.title, lines: keep[i] ? keep[i]!.map((n) => d.lines[n]) : d.lines }));
+      const g = await gemmaAnswer(SYSTEM, sent, question);
+      if (g) {
+        const gp = g.parts.map((p, i, all) =>
+          p.sources.length > 0 || numberTokens(p.text).length === 0 ? p : { ...p, sources: findSourcesForNumbers(p.text, `${all[i - 1]?.text ?? ""} ${p.text}`, sent) },
+        );
+        // A "not found" from Gemma isn't trusted here: the cheap step already found documents about
+        // this topic, so Claude takes a look instead (Gemma missed an expiry date this way in testing).
+        const notFound = gp.some((p) => /couldn.t find|do(es)? not (contain|mention)/i.test(p.text));
+        const ok =
+          !notFound &&
+          !LEAK.test(gp.map((p) => p.text).join(" ")) &&
+          gp.every((p) => p.sources.length > 0 || numberTokens(p.text).length === 0) &&
+          gp.some((p) => p.sources.length > 0);
+        if (ok) {
+          console.info(`Ask answered by Gemma in ${g.seconds.toFixed(1)}s`);
+          const { error: saveError } = await supabase.from("questions").insert({ question, answer: gp });
+          if (saveError) console.error("History save failed:", saveError.message);
+          return NextResponse.json({ parts: gp, engine: "gemma" });
+        }
+        console.info("Gemma's answer failed the source checks; Claude answers instead.");
+      }
+    }
+
     let { response, parts, raw } = await answerOnce(primaryModel, undefined, emit);
     emit?.({ type: "status", step: 4 }); // writing done; now checking and attaching sources
     const firstUsage = response.usage;

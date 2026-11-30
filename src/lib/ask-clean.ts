@@ -2,7 +2,7 @@
 
 // The model's own working text sometimes slips into an answer ("Rewriting to match the style rules:").
 export const LEAK =
-  /\blet me (?!know\b)\w+|required (?:natural )?form|as instructed|per the instructions|\bformat (?:that|this) properly|\brewrit(?:e|ing) (?:to|this|that|it)\b|style rules|\bto match the (?:style|format|rules)\b|\bhere(?:'s| is) (?:the|a) (?:rewritten|revised|corrected) (?:version|answer)\b/i;
+  /\blet me (?!know\b)\w+|required (?:natural )?form|as instructed|per the instructions|\bformat (?:that|this) properly|\brewrit(?:e|ing) (?:to|this|that|it)\b|style rules|\bto match the (?:style|format|rules)\b|\bhere(?:'s| is) (?:the|a) (?:rewritten|revised|corrected) (?:version|answer)\b|\bwait, i should\b|\bcorrected answer\b|\bthe question asks\b/i;
 
 // Last line of defence: drop a short, unsourced piece that is only working text, so it never reaches the person.
 // If that would leave nothing, the answer is kept as it is.

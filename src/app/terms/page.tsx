@@ -2,7 +2,7 @@
 // If the plan, limits, billing or data handling change, change this page too.
 import Link from "next/link";
 import { PixelD } from "../detail";
-import { FREE_CREDITS, PLUS_CREDITS_PER_MONTH, PLUS_PRICE, CREDITS_PER_QUESTION, CREDITS_PER_UPLOAD } from "@/lib/plan";
+import { FREE_CREDITS, FREE_TRIAL_ON, PLUS_CREDITS_PER_MONTH, PLUS_PRICE, CREDITS_PER_QUESTION, CREDITS_PER_UPLOAD } from "@/lib/plan";
 
 export const metadata = { title: "Terms · Docketr" };
 
@@ -59,8 +59,8 @@ export default function Terms() {
       <section className="terms-sec">
         <h2>The plan, credits and billing</h2>
         <p>
-          Every new account gets {FREE_CREDITS} free credits to try Docketr, with no card needed. They are a one-time
-          trial, don&apos;t reset and don&apos;t expire into a charge: nothing is billed unless you start the paid plan.
+          {FREE_TRIAL_ON &&
+            `Every new account gets ${FREE_CREDITS} free credits to try Docketr, with no card needed. They are a one-time trial, don't reset and don't expire into a charge: nothing is billed unless you start the paid plan. `}
           Docketr has one paid plan: ${PLUS_PRICE} a month, billed monthly through Stripe. It includes {PLUS_CREDITS_PER_MONTH} credits
           a month. A question uses {CREDITS_PER_QUESTION} credit and a new document uses {CREDITS_PER_UPLOAD}. Credits reset on the 1st of
           each month, and unused credits don&apos;t carry over. If your use goes far beyond normal, Docketr may pause
