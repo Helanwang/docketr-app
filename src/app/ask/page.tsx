@@ -1,6 +1,5 @@
 // The Ask tab: a conversation about your saved documents.
-// Suggestions come from the person's own documents (upcoming deadlines first, then questions
-// that fit each kind of document), built from details saved at upload, so they cost nothing.
+// Suggestions are built only from details saved from the person's own documents (see suggestions()).
 import { redirect } from "next/navigation";
 import { createClient, supabaseConfigured } from "@/lib/supabase/server";
 import { Header } from "../detail";
@@ -14,9 +13,10 @@ type Row = {
   display_name: string | null;
   title: string;
   document_type: string;
-  details: { kind: string; label?: string; date_iso?: string | null }[] | null;
+  details: Detail[] | null;
   created_at: string;
 };
+type Detail = { kind: string; label?: string; value?: string; date_iso?: string | null };
 
 // "2026-05 Nevada DMV Driver Record" → "Nevada DMV driver record"
 // Only ordinary words are lowercased; names (Berkeley, Nevada, Eastridge…) stay as written.
@@ -28,62 +28,45 @@ function shortName(d: Row) {
   return n.replace(/\b([A-Z][a-z]+)\b/g, (w) => (ORDINARY.has(w.toLowerCase()) ? w.toLowerCase() : w));
 }
 
-// A pool of questions that fit the person's own documents, most useful first. The chat shows a
-// few at a time and rotates through the rest. Built from saved details, so it costs nothing.
+// "Security deposit" → "security deposit"; "UC Berkeley GPA" and "SEVIS ID" keep their capitals.
+const lowerLabel = (s: string) => s.trim().replace(/^([A-Z])(?=[a-z])/, (c) => c.toLowerCase());
+
+// A pool of questions about the person's own documents, most useful first. Every question is built
+// from one detail Docketr actually saved from one of their documents (its label and value), so the
+// answer is always in their papers. Nothing is guessed from the kind of document, and nothing is
+// suggested before they have uploaded anything (Helan, 2026-11-30: suggestions that led to "I
+// couldn't find that" were confusing). Built from saved details, so it costs nothing.
 function suggestions(docs: Row[]): string[] {
+  if (docs.length === 0) return [];
   const today = new Date();
   today.setHours(0, 0, 0, 0);
+  const daysUntil = (iso: string) => Math.round((new Date(`${iso}T00:00:00`).getTime() - today.getTime()) / 86400000);
   const out: string[] = [];
-  const add = (q: string) => !out.includes(q) && out.length < 16 && out.push(q);
-  const is = (d: Row, re: RegExp) => re.test(`${d.document_type} ${d.title} ${d.display_name ?? ""}`);
-  const year = (d: Row) => (d.display_name || d.title).match(/\b(20\d\d)\b/g)?.pop();
+  const add = (q: string) => !out.some((o) => o.toLowerCase() === q.toLowerCase()) && out.length < 16 && out.push(q);
+  const usable = (x: Detail) => Boolean(x.label && x.value && x.label.length <= 40);
 
-  // 1. Documents with a deadline coming up (soonest first).
+  // 1. Deadlines coming up (soonest first), each tied to its own document.
   const upcoming = docs
-    .map((d) => {
-      const days = (d.details ?? [])
-        .filter((x) => x.kind === "deadline" && x.date_iso)
-        .map((x) => Math.round((new Date(`${x.date_iso}T00:00:00`).getTime() - today.getTime()) / 86400000))
-        .filter((n) => n >= 0)
-        .sort((a, b) => a - b)[0];
-      return { d, days };
-    })
-    .filter((x) => x.days !== undefined)
-    .sort((a, b) => (a.days ?? 0) - (b.days ?? 0));
-  for (const { d } of upcoming.slice(0, 3)) add(`What's due on my ${shortName(d)}?`);
+    .flatMap((d) => (d.details ?? []).filter((x) => x.kind === "deadline" && x.date_iso && usable(x) && daysUntil(x.date_iso) >= 0).map((x) => ({ d, x })))
+    .sort((a, b) => daysUntil(a.x.date_iso!) - daysUntil(b.x.date_iso!));
+  for (const { d, x } of upcoming.slice(0, 3)) add(`When is the ${lowerLabel(x.label!)} on my ${shortName(d)}?`);
+  if (upcoming.length >= 2) add("What deadlines are coming up?");
 
-  // 2. Questions that fit each kind of document (newest documents first).
+  // 2. One or two concrete details from each document (newest documents first):
+  // an amount first, then a key date, then any other labelled detail. Names are skipped
+  // ("Who is the student name…" reads badly).
   for (const d of docs) {
-    const name = shortName(d);
-    if (is(d, /lease|sublet|rental/i)) {
-      const what = /sublet/i.test(d.title) ? "sublet" : "lease";
-      add(`What does my ${what} say about moving out?`);
-      add(`How much is my rent?`);
-    } else if (is(d, /license|driver|identification|\bid\b|passport|permit card/i)) {
-      add(`When does my ${name} expire?`);
-    } else if (is(d, /receipt|invoice|bill/i)) {
-      add(`How much did I pay for my ${name.replace(/\s*receipt$/i, "")}?`);
-    } else if (is(d, /transcript|academic|grade|degree/i)) {
-      add("What's my GPA?");
-      add("What classes am I taking?");
-    } else if (is(d, /tax|w-2|1098|1099|wage/i)) {
-      const y = year(d);
-      add(y ? `How much did I earn in ${y}?` : "How much did I earn last year?");
-    } else if (is(d, /loan/i)) {
-      add("How much was my student loan?");
-    } else if (is(d, /financial aid/i)) {
-      add("How much financial aid did I get?");
-    } else if (is(d, /uscis|immigration|i-765|i-797|asylum/i)) {
-      add(`What does my ${name} ask me to do?`);
-    } else if (is(d, /medical|prescription|immuniz|vaccine/i)) {
-      add(`What's on my ${name}?`);
+    const details = (d.details ?? []).filter(usable);
+    const pick = [
+      details.find((x) => x.kind === "amount"),
+      details.find((x) => x.kind === "date" && x.date_iso),
+      details.find((x) => x.kind === "other"),
+    ].filter(Boolean) as Detail[];
+    for (const x of pick.slice(0, 2)) {
+      const label = lowerLabel(x.label!);
+      add(x.kind === "date" ? `When is the ${label} on my ${shortName(d)}?` : `What's the ${label} on my ${shortName(d)}?`);
     }
   }
-
-  // 3. General ones that work for any set of papers.
-  add("What do I need to do this month?");
-  add("What ID numbers do I have?");
-  add("What deadlines are coming up?");
   return out;
 }
 
